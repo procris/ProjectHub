@@ -165,7 +165,7 @@ inventory checks; executing the TUI workflows requires separate integration test
 | F1 | 6 Commands / Palette | `shortcut.help` | `shortcut help` | --project id | project | Review shortcut assignments and conflicts | view | — | TestRegistry |
 | F2 | Shortcut | `record.shortcut` | `record shortcut` | --project id | project command | Capture two Ctrl letters for validation | view | — | TestRegistry |
 | O | 6 Commands | `open.command.file` | `open command file` | --project id | project command | Open the Markdown definition | external | — | TestRegistry |
-| D | 6 Commands | `disable.command` | `disable command` | --project id | project command | Review disabling this definition | write | — | TestRegistry |
+| D | 6 Commands | `disable.command` | `disable command` | --project id | project command | Review enabling or disabling this definition | write | — | TestRegistry |
 | Ctrl+E | Builder | `edit.markdown` | `edit markdown` | --project id | project draft | Edit the command source | view | — | TestRegistry |
 | Ctrl+Space / F2 | Builder | `insert.placeholder` | `insert placeholder` | --project id | project draft | Pick a placeholder for this field | view | — | TestRegistry |
 | Ctrl+Up / Ctrl+Down | Builder | `move.command.row` | `move command row` | --project id | project draft | Reorder entries in the command draft | view | — | TestRegistry |

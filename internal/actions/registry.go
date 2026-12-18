@@ -214,7 +214,7 @@ func inventory() []Action {
 	add("6 Commands / Palette", "project", "F1", "shortcut help", "view", "Review shortcut assignments and conflicts")
 	add("Shortcut", "project command", "F2", "record shortcut", "view", "Capture two Ctrl letters for validation")
 	add("6 Commands", "project command", "O", "open command file", "external", "Open the Markdown definition")
-	add("6 Commands", "project command", "D", "disable command", "write", "Review disabling this definition")
+	add("6 Commands", "project command", "D", "disable command", "write", "Review enabling or disabling this definition")
 	add("Builder", "project draft", "Ctrl+E", "edit markdown", "view", "Edit the command source")
 	add("Builder", "project draft", "Ctrl+Space / F2", "insert placeholder", "view", "Pick a placeholder for this field")
 	add("Builder", "project draft", "Ctrl+Up / Ctrl+Down", "move command row", "view", "Reorder entries in the command draft")

@@ -20,7 +20,10 @@ type commandUI struct {
 	job          *commandJob
 }
 
-func commandHelp() string {
+func (m *Model) commandHelp() string {
+	if m.row >= 0 && m.row < len(m.entries) && m.entries[m.row].Problem == "DISABLED" {
+		return i18n.T("N New · E Edit · D Enable · O File · R Reload · H Runs · X Revoke") + " · " + i18n.T("K Set shortcut")
+	}
 	return i18n.T("N New · E Edit · D Disable · O File · R Reload · H Runs · X Revoke") + " · " + i18n.T("K Set shortcut")
 }
 func (m *Model) commandTask(p *Project) *command.TaskRef {
@@ -68,7 +71,9 @@ func (v *canvas) commands(p *Project) {
 		lines = []string{i18n.T("No records")}
 	}
 	v.frame(0, v.H-11, v.w, i18n.T("Recent commands"), lines, border)
-	v.put(v.H-5, 0, commandHelp())
+	help := v.commandHelp()
+	v.put(v.H-5, 0, help)
+	v.hotkeys(v.H-5, 0, help)
 	if v.row < len(v.entries) {
 		e := v.entries[v.row]
 		v.status = e.Path + " · " + Safe(e.Description)
@@ -131,7 +136,11 @@ func (m *Model) commandKey(p *Project, k string) tea.Cmd {
 	case "o":
 		return m.open(filepath.Join(m.app.Home, e.Path))
 	case "d":
-		m.confirm(i18n.T("Disable command?"), e.Key, func() tea.Cmd { return m.write(func() error { return m.app.Commands.Disable(e) }) })
+		title, change := i18n.T("Disable command?"), m.app.Commands.Disable
+		if e.Problem == "DISABLED" {
+			title, change = i18n.T("Enable command?"), m.app.Commands.Enable
+		}
+		m.confirm(title, e.Key, func() tea.Cmd { return m.write(func() error { return change(e) }) })
 	}
 	return nil
 }

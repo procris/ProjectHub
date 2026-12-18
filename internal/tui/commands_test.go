@@ -14,6 +14,46 @@ import (
 	"time"
 )
 
+func TestCommandEnableDisable(t *testing.T) {
+	m, p := shortcutFixture(t)
+	shortcutDefinition(t, m, "audit", "workflow\nselect: explicit\non_error: stop\nsteps:\n  - use: preflight\ndisabled: true # paused")
+	m.loadCommands(p)
+	m.row = 1
+	original := m.entries[1].Text
+	press(m, "d", "enter")
+	if m.modal != nil || m.app.Commands.List(p)[1].Text != original {
+		t.Fatal("cancel changed definition")
+	}
+	for _, action := range []string{"Enable", "Disable"} {
+		if !strings.Contains(view(m), "D "+action) {
+			t.Fatal(view(m))
+		}
+		press(m, "d")
+		if m.modal == nil || m.modal.title != action+" command?" {
+			t.Fatal(view(m))
+		}
+		press(m, "tab")
+		m.Update(m.dialogKey("enter", nil)())
+		m.loadCommands(p)
+		want := original
+		if action == "Enable" {
+			want = strings.Replace(original, "disabled: true", "disabled: false", 1)
+		}
+		if m.entries[1].Text != want {
+			t.Fatal(m.entries[1])
+		}
+	}
+}
+
+func TestCommandEnableInvalid(t *testing.T) {
+	m, p := shortcutFixture(t)
+	shortcutDefinition(t, m, "invalid", "process\ndisabled: true")
+	e := m.app.Commands.List(p)[1]
+	if m.app.Commands.Enable(e) == nil || m.app.Commands.List(p)[1].Text != e.Text {
+		t.Fatal("invalid command must stay disabled")
+	}
+}
+
 func TestMixedCommandHistory(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX test program")

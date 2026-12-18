@@ -201,7 +201,7 @@ func (m *Model) helpDialog() {
 			actions = agentHelp()
 		}
 		if m.page == "6" {
-			actions = commandHelp()
+			actions = m.commandHelp()
 		}
 		lines = append(lines, strings.Join(pages(), " · "), i18n.T("0 Projects"), actions, i18n.T("S Settings"))
 	}

@@ -306,6 +306,12 @@ func (s *Service) Save(project, repo, id, scope, text, hash string) error {
 	return s.Store.WriteCommandFile(path, hash, text)
 }
 func (s *Service) Disable(e Entry) error {
+	return s.setDisabled(e, true)
+}
+func (s *Service) Enable(e Entry) error {
+	return s.setDisabled(e, false)
+}
+func (s *Service) setDisabled(e Entry, disabled bool) error {
 	if e.Path == "" || e.Hash == "" {
 		return errors.New("READ_ONLY")
 	}
@@ -317,13 +323,24 @@ func (s *Service) Disable(e Entry) error {
 	if err != nil {
 		return err
 	}
-	re := regexp.MustCompile(`(?m)^disabled:[^\r\n]*`)
-	if re.MatchString(head) {
-		head = re.ReplaceAllString(head, "disabled: true")
-	} else {
-		head += nl + "disabled: true"
+	re := regexp.MustCompile(`(?m)^disabled:[ \t]*[^#\r\n \t]*`)
+	field := "disabled: false"
+	if disabled {
+		field = "disabled: true"
 	}
-	return s.Store.WriteCommandFile(e.Path, e.Hash, "---"+nl+head+nl+"---"+nl+body)
+	if re.MatchString(head) {
+		head = re.ReplaceAllString(head, field)
+	} else {
+		head += nl + field
+	}
+	e.Text = "---" + nl + head + nl + "---" + nl + body
+	if !disabled {
+		// Disabled definitions skip executor validation during discovery.
+		if code := decode(&e); code != "" {
+			return errors.New(code)
+		}
+	}
+	return s.Store.WriteCommandFile(e.Path, e.Hash, e.Text)
 }
 func (s *Service) List(p *Project) []Entry {
 	b := Entry{Key: Builtin, Title: "push git", Hash: digest([]byte("push-git:1")), Def: Definition{Executor: "workflow", Select: "changed_repositories"}}

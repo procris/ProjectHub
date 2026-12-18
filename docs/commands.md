@@ -71,7 +71,7 @@ Use **F2 Insert placeholder** or **Ctrl+Space** in a supported field or editor. 
 
 ## Define a command
 
-Use **N** to create, **E** to edit, **O** to open the file, **D** to disable, **R** to reload, **H** for runs and **X** to revoke session trust. Keep the form ID, scope and front matter consistent. Built-ins are read-only. You can also use an external editor.
+Use **N** to create, **E** to edit, **O** to open the file, **D** to disable or enable the selected command, **R** to reload, **H** for runs and **X** to revoke session trust. Enabling validates the definition without running it. If validation fails, use **E** to correct the definition and try again. Keep the form ID, scope and front matter consistent. Built-ins are read-only. You can also use an external editor.
 
 ### Builder and Bash example
 
