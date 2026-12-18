@@ -4,13 +4,12 @@
 
 ```sh
 go build ./cmd/phub
-./phub demo
 ./phub --help
 ./phub --home /абсолютный/путь/к/каталогу init
 ./phub --home /абсолютный/путь/к/каталогу
 ```
 
-В Windows Terminal используйте `.\phub.exe` и локальные пути Windows. Без `--home` применяется `PHUB_HOME`, затем `~/.projecthub`. При первом запуске без `init` выберите подтверждение клавишами Tab, Enter. Храните каталог отдельно от подключаемых рабочих копий. `init` можно повторять. Пример без локальных привязок — `examples/catalog`; для редактирования скопируйте его целиком в отдельную папку.
+В Windows Terminal используйте `.\phub.exe` и локальные пути Windows. Без `--home` применяется `PHUB_HOME`, затем `~/.projecthub`. При первом запуске без `init` выберите подтверждение клавишами Tab, Enter. Новый каталог пуст. Нажмите N, чтобы создать первый проект. Храните каталог отдельно от подключаемых рабочих копий. `init` можно повторять.
 
 ## Как работать
 
@@ -23,10 +22,8 @@ go build ./cmd/phub
 
 ## Проверка выпуска
 
-В `phub demo` данные живут в памяти до выхода. Деморежим использует фиксированные часы и тот же интерфейс. Внешние программы и запись на диск отключены.
-
-1. Откройте Japan Travel, нажмите Enter на предупреждении. В релизах выбран Frontend. У Backend версия 2.8.0, у Frontend три изменения после 1.6.2.
-2. Нажмите R, Tab, введите `1.7.0`. Ctrl+G явно подставит вершину, Ctrl+S откроет проверку. По умолчанию выбран возврат. Tab, Enter подтверждают. Счётчик проектов с причинами меняется с 3 до 2. Проверьте 7, 1, 0.
+1. Откройте проект, нажмите 2 и выберите репозиторий.
+2. Нажмите R, укажите версию, SHA и время выпуска. Ctrl+G подставляет вершину наблюдаемой ветки. Ctrl+S открывает проверку. По умолчанию выбран возврат. Для подтверждения нажмите Tab, Enter.
 3. В релизах H показывает журнал. V на ошибочном факте требует причину и подтверждение. Отмена создаёт отдельную запись `release_void`. Для реального отката запишите новый выпуск с фактическим SHA.
 
 При подключении репозитория задайте локальную ветку `refs/heads/main`, контроль `yes` или `no`, цель (обычно `production`) и критерий `deploy`, `package` либо `tag`. Если выпусков ещё не было, впишите `never`. Пустое поле без подтверждений означает «Нет данных». Для уже выпущенного компонента укажите известный SHA и время через 2 → R. Версия и время относятся к состоявшемуся выпуску. **Подтверждение не запускает деплой.**
@@ -35,15 +32,15 @@ go build ./cmd/phub
 
 ## CLI
 
-Глобальный `--home DIR` ставится перед командой. Полная справка: `phub --help`. Пример для настроенного проекта с ID `japan` (замените ID, версию, SHA и время реальными значениями):
+Глобальный `--home DIR` ставится перед командой. Полная справка: `phub --help`. Подставьте свои значения параметров:
 
 ```sh
 phub doctor
 phub check --json
-phub check --project japan
-phub release history --project japan --repo web --json
-phub release record --project japan --repo web --target production --version 1.7.0 --sha a8c240e --released-at 2026-12-18T09:30:00Z --comment "Проверено вручную" --confirm
-phub release void --project japan --id rel-web-001 --reason "Указан чужой SHA" --confirm
+phub check --project PROJECT_ID
+phub release history --project PROJECT_ID --repo REPO_ID --json
+phub release record --project PROJECT_ID --repo REPO_ID --target TARGET --version VERSION --sha SHA --released-at RFC3339 --confirm
+phub release void --project PROJECT_ID --id RELEASE_ID --reason TEXT --confirm
 ```
 
 `record` принимает также `--evidence https://…`. Сокращённый SHA разрешается в единственный объект commit и сохраняется полностью. Время — RFC 3339. Сравнение выбирает максимальный `released_at` по репозиторию, цели и критерию. Повтор факта безопасен, конфликт времени при разных SHA виден в диагностике. `record` и `void` требуют `--confirm`. Коды `check`: 0 — причин нет, 1 — требуется внимание, включая отсутствие базы выпуска, 2 — ошибка или неполный снимок. JSON в stdout содержит `schema`, `checked_at`, `projects`, `diagnostics`; ошибки идут в stderr. Для остальных команд 0 означает успех.
@@ -65,7 +62,7 @@ go test -v -count=1 ./internal/cli -run TestPartialReleaseLifecycle
 PHUB_SNAPSHOTS="$PWD/snapshots" go test -count=1 ./internal/tui -run '^TestFrames$'
 ```
 
-PowerShell: `$env:PHUB_SNAPSHOTS="$PWD\snapshots"` и `go test -count=1 ./internal/tui -run TestFrames`. Для ANSI включите поддержку цвета и уберите `NO_COLOR`. `*.txt` и `*.ansi` берутся из реального `View`. Эталоны `internal/tui/testdata` извлечены из §3.9 и не обновляются тестами. Для проверки гонок нужен C-компилятор на хосте. CI запускает vet, тесты и сборку без CGO на Linux, Windows и macOS.
+PowerShell: `$env:PHUB_SNAPSHOTS="$PWD\snapshots"` и `go test -count=1 ./internal/tui -run TestFrames`. Для ANSI включите поддержку цвета и уберите `NO_COLOR`. `*.txt` и `*.ansi` берутся из реального `View` на записях, созданных тестом. Для проверки гонок нужен C-компилятор на хосте. CI запускает vet, тесты и сборку без CGO на Linux, Windows и macOS.
 
 | Приёмка | Что проверить |
 |---|---|
@@ -74,7 +71,7 @@ PowerShell: `$env:PHUB_SNAPSHOTS="$PWD\snapshots"` и `go test -count=1 ./intern
 | A04, A10 | `TestPartialReleaseLifecycle`: два Git в `t.TempDir`, CLI и TUI, повторное чтение, W3 до подтверждения W2, сравнение HEAD, refs, индекса, файлов и статуса |
 | A05–A07 | `TestGitStates`, `TestPorcelain`, `TestClassify`, `TestGroups`, `TestConcurrentRecord`, `TestFactsAndArguments`: ветки, revert, shallow, неверный SHA, дубликаты и отмена |
 | A09, UI01–UI03 | `TestFrames`, `TestDialogAndEmptySnapshots`, `TestUI02`, `TestUI03`: геометрия, цвета, размеры и Unicode |
-| UI04–UI07 | `TestUI04`, `TestRecordFromTUI`, `TestUI05And06`, `TestUI07`: подтверждение, клавиатура, мышь, фильтры, resize, пустые состояния |
-| UI08 | В PTY пройти `demo` → Enter → 2 → R → Esc → 3 → 7 → ! → Esc → 0 → Q. Проверить курсор, ввод и восстановление экрана. Повторить создание проекта и задачи в отдельном каталоге на 80×24 |
+| UI04–UI07 | `TestRecordFromTUI`, `TestUI05And06`, `TestUI07`: подтверждение, клавиатура, мышь, фильтры, resize, пустые состояния |
+| UI08 | В PTY в каталоге с отслеживаемым репозиторием пройти Enter → 2 → R → Esc → 3 → 7 → ! → Esc → 0 → Q. Проверить курсор, ввод и восстановление экрана. Повторить создание проекта и задачи в отдельном каталоге на 80×24 |
 
 **Ручная проверка внешних программ на каждой ОС.** В тестовом каталоге подключите внешний `План.md`, `Мой файл.pdf`, папку, URL HTTPS и заметку Obsidian с пробелами и `&` в названии. Откройте каждый через Enter → O. Linux использует `xdg-open`, macOS — `open`, Windows — `ShellExecuteW`. Сверьте выбранный файл/заметку. При отсутствии обработчика проверьте доступность адреса в деталях. Отвяжите материал через D, подтвердите и проверьте сохранность оригинала. Для безопасности открытие файлов ограничено распространёнными форматами документов и изображений; список приведён в `internal/platform/resources.go`.

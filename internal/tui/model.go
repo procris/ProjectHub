@@ -24,29 +24,20 @@ type result struct {
 }
 
 func New(c Catalog) *Model {
-	return &Model{C: c, now: c.Checked, ctx: context.Background(), demo: true}
+	return &Model{C: c, now: c.Checked, ctx: context.Background()}
 }
-func Run(app application.App, demo bool) error {
+func Run(app application.App) error {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	m := &Model{ctx: ctx, app: app, now: time.Now()}
-	if demo {
-		m = New(Demo())
-	}
 	_, e := tea.NewProgram(m, tea.WithContext(ctx)).Run()
 	return e
 }
 func timer() tea.Cmd { return tea.Tick(time.Minute, func(t time.Time) tea.Msg { return tick(t) }) }
 func (m *Model) Init() tea.Cmd {
-	if m.demo {
-		return nil
-	}
 	return tea.Batch(m.scan(), timer())
 }
 func (m *Model) scan() tea.Cmd {
-	if m.demo {
-		return nil
-	}
 	if m.busy {
 		m.queued = true
 		return nil
@@ -642,10 +633,6 @@ func (m *Model) object(p *Project, block int, id string, edit bool) {
 	}
 }
 func (m *Model) open(addr string) tea.Cmd {
-	if m.demo {
-		m.modal.err = "Демо: внешний запуск отключён"
-		return nil
-	}
 	return m.async(func() error { return platform.Open(m.ctx, addr, nil) }, func() tea.Cmd { m.modal = nil; return m.scan() })
 }
 func (m *Model) repoDetail(p *Project, r Repo) {
@@ -663,11 +650,8 @@ func (m *Model) repoDetail(p *Project, r Repo) {
 	m.details(r.Title, lines...)
 	m.modal.hint = "O Папка · E Изменить · D Отвязать · L Все коммиты"
 	m.modal.actions = map[string]func() tea.Cmd{"o": func() tea.Cmd { return m.open(r.Dir) }, "e": func() tea.Cmd { m.editRepo(p, &r); return nil }, "d": func() tea.Cmd { m.unlink(p, 1, r.ID); return nil }, "l": func() tea.Cmd {
-		log := r.Log
+		var log []Commit
 		return m.async(func() error {
-			if m.demo {
-				return nil
-			}
 			var e error
 			log, e = gitcli.History(m.ctx, r.Dir, r.Tip)
 			return e
@@ -694,9 +678,6 @@ func (m *Model) taskDetail(p *Project, t Task) {
 }
 func (m *Model) helpDialog() {
 	lines := []string{"ProjectHub 0.1.0 · " + m.app.Home + " · машина " + m.app.Machine, "! Внимание · T Тема · Esc Назад · Ctrl+R Обновить", "↑↓ Выбор · Home/End · PgUp/PgDn · Enter Открыть"}
-	if m.demo {
-		lines[0] = "Демо · только в памяти, внешние программы отключены"
-	}
 	if m.project == "" {
 		lines = append(lines, "N Создать · Q Выход", "F Фильтр · / Поиск · R Обновить · S Корни и диагностика")
 		if len(m.visible()) > 0 {

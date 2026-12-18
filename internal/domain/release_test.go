@@ -22,7 +22,7 @@ func TestClassify(t *testing.T) {
 }
 func TestGroups(t *testing.T) {
 	p := Project{}
-	p.ID = "demo"
+	p.ID = "p"
 	for i, s := range []string{"current", "first_pending", "unknown"} {
 		r := Repo{ID: []string{"a", "b", "c"}[i], Release: Policy{Enabled: true, Target: "production"}}
 		r.State = s

@@ -34,11 +34,28 @@ func press(m *Model, keys ...string) tea.Cmd {
 	return cmd
 }
 func view(m *Model) string { return ansi.Strip(m.View().Content) }
+func testCatalog(n int) Catalog {
+	c := Catalog{Checked: time.Unix(1, 0).UTC()}
+	for i := range n {
+		p := &Project{Stage: "active", Activity: c.Checked}
+		p.ID = f("project-%d", i)
+		p.Title = p.ID
+		c.Projects = append(c.Projects, p)
+	}
+	return c
+}
+func withPendingRepo(c Catalog) Catalog {
+	r := Repo{ID: "r", Title: "r", Ref: "refs/heads/main", Release: Policy{Enabled: true, Target: "production", Criterion: "deploy"}}
+	r.State = "first_pending"
+	c.Projects[0].Repos = []Repo{r}
+	c.Projects[0].Explain()
+	return c
+}
 func TestUI02(t *testing.T) {
 	t.Setenv("TERM", "xterm-256color")
 	t.Setenv("NO_COLOR", "")
 	os.Unsetenv("NO_COLOR")
-	m := New(Demo())
+	m := New(withPendingRepo(testCatalog(2)))
 	size(m, 120, 36)
 	raw := m.View().Content
 	for _, s := range []string{"48;2;120;222;187", "38;2;120;222;187", "38;2;69;81;105", "38;2;234;195;124", "48;2;21;25;35"} {
@@ -68,8 +85,7 @@ func TestUI02(t *testing.T) {
 	}
 }
 func TestUI03(t *testing.T) {
-	m := New(Demo())
-	m.C.Projects = m.C.Projects[:5]
+	m := New(testCatalog(5))
 	p := m.C.Projects[0]
 	p.Title = strings.Repeat("界е\u0301ящик", 22) + "\x1b[2J"
 	p.Next = strings.Repeat("中", 70)
@@ -98,56 +114,15 @@ func TestUI03(t *testing.T) {
 		t.Fatal("focus")
 	}
 }
-func TestUI04(t *testing.T) {
-	m := New(Demo())
-	size(m, 120, 36)
-	press(m, "enter", "enter", "R")
-	if m.page != "2" || m.modal == nil || !strings.Contains(view(m), "Frontend") {
-		t.Fatal(view(m))
-	}
-	press(m, "esc")
-	if m.modal != nil || len(reasons(m.C)) != 3 {
-		t.Fatal("отмена")
-	}
-	press(m, "r", "tab", "1.7.0", "ctrl+g", "ctrl+s")
-	if m.modal == nil || m.modal.kind != "confirm" || !strings.Contains(view(m), "Запись факта не запускает деплой") {
-		t.Fatal(view(m))
-	}
-	press(m, "enter")
-	if m.modal.kind != "form" {
-		t.Fatal("по умолчанию возврат")
-	}
-	press(m, "ctrl+s", "tab", "enter")
-	if len(reasons(m.C)) != 2 || !strings.Contains(view(m), "3 / 3 актуальны") {
-		t.Fatal(view(m))
-	}
-	id := m.project
-	press(m, "7")
-	if !strings.Contains(view(m), "1.7.0") || m.project != id {
-		t.Fatal(view(m))
-	}
-	press(m, "1")
-	if strings.Contains(view(m), "Требует внимания") {
-		t.Fatal("баннер")
-	}
-	press(m, "0")
-	if !strings.Contains(view(m), "[!] 2") {
-		t.Fatal(view(m))
-	}
-	press(m, "enter", "2", "h", "v", "ошибка", "ctrl+s", "tab", "enter")
-	if len(reasons(m.C)) != 3 {
-		t.Fatal(view(m))
-	}
-}
 func TestUI05And06(t *testing.T) {
-	m := New(Demo())
+	m := New(testCatalog(6))
 	size(m, 120, 36)
 	press(m, "right", "/", "нет совпадений", "enter", "enter")
 	if !strings.Contains(view(m), "Совпадений нет") || m.project != "" {
 		t.Fatal(view(m))
 	}
-	press(m, "esc", "/", "Japan", "enter", "tab", "enter", "esc")
-	if !m.list || m.query != "Japan" {
+	press(m, "esc", "/", "project-0", "enter", "tab", "enter", "esc")
+	if !m.list || m.query != "project-0" {
 		t.Fatal(m.position)
 	}
 	press(m, "esc", "n", "0r!q?тест")
@@ -198,12 +173,12 @@ func TestUI07(t *testing.T) {
 		t.Fatal(view(m))
 	}
 	m.generation = 3
-	m.Update(snapshot{2, Demo()})
+	m.Update(snapshot{2, testCatalog(1)})
 	if len(m.C.Projects) != 0 {
 		t.Fatal("устаревший результат")
 	}
-	m.busy = false
-	press(m, "n", "Тест", "ctrl+s", "enter", "2")
+	m.Update(snapshot{3, testCatalog(1)})
+	press(m, "enter", "2")
 	if !strings.Contains(view(m), "Нет отслеживаемых") {
 		t.Fatal(view(m))
 	}
@@ -227,7 +202,6 @@ func TestCreateAndConflict(t *testing.T) {
 	ctx := context.Background()
 	m := New(a.Scan(ctx, ""))
 	m.app = a
-	m.demo = false
 	size(m, 80, 24)
 	save := func() {
 		t.Helper()
@@ -301,7 +275,6 @@ func TestRecordFromTUI(t *testing.T) {
 	ctx := context.Background()
 	m := New(a.Scan(ctx, ""))
 	m.app = a
-	m.demo = false
 	size(m, 80, 24)
 	if !strings.Contains(view(m), "первый выпуск") {
 		t.Fatal(view(m))
@@ -313,14 +286,49 @@ func TestRecordFromTUI(t *testing.T) {
 		}
 		m.Update(cmd())
 	}
-	apply(press(m, "enter", "enter", "r", "tab", "1.2", "ctrl+g", "ctrl+s"))
-	if !strings.Contains(view(m), sha) || m.modal.kind != "confirm" {
+	press(m, "enter", "enter", "R")
+	if m.page != "2" || m.modal == nil {
 		t.Fatal(view(m))
 	}
+	press(m, "esc")
+	if m.modal != nil || len(a.Load().Find("p").Events) != 0 {
+		t.Fatal("отмена")
+	}
+	apply(press(m, "r", "tab", "1.2", "ctrl+g", "ctrl+s"))
+	if !strings.Contains(view(m), sha) || m.modal.kind != "confirm" || !strings.Contains(view(m), "Запись факта не запускает деплой") {
+		t.Fatal(view(m))
+	}
+	press(m, "enter")
+	if m.modal.kind != "form" {
+		t.Fatal("по умолчанию возврат")
+	}
+	apply(press(m, "ctrl+s"))
 	git("commit", "--allow-empty", "-m", "новая вершина")
 	apply(press(m, "tab", "enter"))
 	q := a.Load().Find("p")
 	if len(q.Events) != 1 || q.Events[0].SHA != sha {
 		t.Fatal(q.Events)
+	}
+	m.Update(snapshot{m.generation, a.Scan(ctx, "")})
+	m.Update(clearNotice(m.serial))
+	if len(reasons(m.C)) != 0 || !strings.Contains(view(m), "1 / 1 актуальны") {
+		t.Fatal(view(m))
+	}
+	press(m, "7")
+	if m.project != "p" || !strings.Contains(view(m), "1.2") {
+		t.Fatal(view(m))
+	}
+	press(m, "1")
+	if strings.Contains(view(m), "Требует внимания") {
+		t.Fatal(view(m))
+	}
+	press(m, "0")
+	if !strings.Contains(view(m), "[!] 0") {
+		t.Fatal(view(m))
+	}
+	apply(press(m, "enter", "2", "h", "v", "ошибка", "ctrl+s", "tab", "enter"))
+	m.Update(snapshot{m.generation, a.Scan(ctx, "")})
+	if len(reasons(m.C)) != 1 || !m.C.Find("p").Voided(q.Events[0].ID) {
+		t.Fatal(view(m))
 	}
 }

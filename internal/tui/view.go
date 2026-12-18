@@ -37,11 +37,11 @@ type Model struct {
 	app                application.App
 	ctx                context.Context
 	generation, serial int
-	demo, queued       bool
+	queued             bool
 	deferred           *snapshot
 }
 
-var labels = map[string]string{"active": "В разработке", "working": "В работе", "research": "Исследование", "paused": "Приостановлен", "maintenance": "Поддержка", "archived": "Архив", "todo": "В плане", "doing": "В работе", "review": "Проверка", "done": "Готово", "idea": "Идея", "high": "Высокий", "normal": "Обычный", "low": "Низкий", "": "Все проекты", "warnings": "Внимание", "all": "Все"}
+var labels = map[string]string{"active": "В разработке", "research": "Исследование", "paused": "Приостановлен", "maintenance": "Поддержка", "archived": "Архив", "todo": "В плане", "doing": "В работе", "review": "Проверка", "done": "Готово", "idea": "Идея", "high": "Высокий", "normal": "Обычный", "low": "Низкий", "": "Все проекты", "warnings": "Внимание", "all": "Все"}
 var width = ansi.StringWidth
 var f = fmt.Sprintf
 

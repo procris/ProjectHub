@@ -17,43 +17,13 @@ func csv(s string) []string {
 }
 func (m *Model) bad(e error) tea.Cmd { m.modal.err = Safe(e.Error()); return nil }
 func (m *Model) stamp() time.Time {
-	if m.demo {
-		return m.now.UTC()
-	}
 	return time.Now().UTC()
 }
 func (m *Model) save(d Doc, value any) tea.Cmd {
 	if err := Validate(d, value); err != nil {
 		return m.bad(err)
 	}
-	if !m.demo {
-		return m.write(func() error { return m.app.Save(value) })
-	}
-	switch v := value.(type) {
-	case *Machine:
-		m.C.Machine = *v
-	case *Project:
-		if p := m.C.Find(v.ID); p != nil {
-			*p = *v
-		} else {
-			m.C.Projects = append(m.C.Projects, v)
-		}
-		v.Explain()
-	case *Task:
-		p := m.C.Find(v.Project)
-		if e := markdown.Links(p, *v); e != nil {
-			return m.bad(e)
-		}
-		i := slices.IndexFunc(p.Tasks, func(t Task) bool { return v.ID == t.ID })
-		if i < 0 {
-			p.Tasks = append(p.Tasks, *v)
-		} else {
-			p.Tasks[i] = *v
-		}
-	}
-	m.modal = nil
-	m.restore()
-	return nil
+	return m.write(func() error { return m.app.Save(value) })
 }
 func (m *Model) settings() {
 	m.menu("Настройки · "+m.C.Machine.ID, []string{"Корни машины", "Диагностика"}, func(i int) tea.Cmd {
@@ -261,19 +231,6 @@ func (m *Model) release(p *Project, r Repo) {
 			m.confirm("Подтверждение выпуска", f("%s · %s · %s · %s\n%s\n%s · %s · %s\nЛокальные правки вне коммита: %d\nВыпуск: %s\nПодтверждаю, что именно этот коммит выпущен в %s\nЗапись факта не запускает деплой", r.Title, ev.Target, ev.Criterion, ev.Version, ev.SHA, cm.Title, cm.At.In(m.now.Location()).Format(time.RFC3339), r.Local(), r.Dirty, ev.Released.Format(time.RFC3339), ev.Target), func() tea.Cmd { return m.record(p, ev, roots) })
 			return nil
 		}
-		if m.demo {
-			if ev.SHA == "" || !strings.HasPrefix(r.Tip, ev.SHA) || ev.Target != r.Release.Target {
-				return m.bad(errors.New("укажите цель и SHA вершины демо"))
-			}
-			ev.SHA = r.Tip
-			if e := Validate(ev.Doc, &ev); e != nil {
-				return m.bad(e)
-			}
-			if len(r.Log) > 0 {
-				cm = r.Log[0]
-			}
-			return confirm()
-		}
 		return m.async(func() error { var err error; ev, cm, err = application.Prepare(m.ctx, p, roots, ev); return err }, confirm)
 	})
 	d := m.modal
@@ -281,35 +238,7 @@ func (m *Model) release(p *Project, r Repo) {
 	d.actions["ctrl+g"] = func() tea.Cmd { d.fields[2].input.SetValue(r.Tip); d.focus(2); return nil }
 }
 func (m *Model) record(p *Project, ev Event, roots map[string]string) tea.Cmd {
-	if !m.demo {
-		return m.write(func() error { _, e := m.app.Record(m.ctx, p, roots, ev); return e })
-	}
-	p.Events = append(p.Events, ev)
-	for i := range p.Repos {
-		r := &p.Repos[i]
-		if !r.Release.Enabled {
-			continue
-		}
-		last, _ := p.Latest(*r)
-		if last.ID == "" && r.ID == "infra" {
-			continue
-		}
-		r.Last = last
-		r.State = "unknown"
-		if last.SHA == r.Tip {
-			r.State = "current"
-			r.Count = 0
-			r.Changes = nil
-		} else if last.SHA != "" {
-			r.State = "pending"
-			r.Count = len(r.Log)
-			r.Changes = r.Log
-		}
-	}
-	p.Explain()
-	m.modal = nil
-	m.restore()
-	return nil
+	return m.write(func() error { _, e := m.app.Record(m.ctx, p, roots, ev); return e })
 }
 func (m *Model) releaseHistory(p *Project) {
 	events := application.History(p, "")

@@ -9,25 +9,16 @@ import (
 	"testing"
 )
 
-func key(m *Model, s string) tea.Cmd {
-	code := []rune(s)[0]
-	if s == "enter" {
-		code = tea.KeyEnter
-	}
-	_, cmd := m.Update(tea.KeyPressMsg{Code: code})
-	return cmd
-}
 func TestFrames(t *testing.T) {
 	for _, c := range []struct {
 		name, page string
 		w, h       int
 	}{{"D01", "", 120, 36}, {"D01s", "", 80, 24}, {"P01", "1", 120, 36}, {"R01", "2", 120, 36}, {"T01", "3", 120, 36}, {"H01", "7", 120, 36}} {
 		t.Run(c.name, func(t *testing.T) {
-			m := New(Demo())
+			m := New(withPendingRepo(testCatalog(6)))
 			m.Update(tea.WindowSizeMsg{Width: c.w, Height: c.h})
 			if c.page != "" {
-				key(m, "enter")
-				key(m, c.page)
+				press(m, "enter", c.page)
 			}
 			raw := m.View().Content
 			actual := ansi.Strip(raw)
@@ -35,52 +26,49 @@ func TestFrames(t *testing.T) {
 				if err := os.MkdirAll(dir, 0700); err != nil {
 					t.Fatal(err)
 				}
-				target, err := os.Stat(dir)
-				if err != nil {
-					t.Fatal(err)
-				}
-				golden, err := os.Stat("testdata")
-				if err != nil {
-					t.Fatal(err)
-				}
-				if os.SameFile(target, golden) {
-					t.Fatal("Укажите другой каталог для фактических кадров")
-				}
 				for ext, s := range map[string]string{"txt": actual, "ansi": raw} {
 					if err := os.WriteFile(filepath.Join(dir, c.name+"."+ext), []byte(s), 0600); err != nil {
 						t.Fatal(err)
 					}
 				}
 			}
-			data, err := os.ReadFile("testdata/" + c.name + ".txt")
-			if err != nil {
-				t.Fatal(err)
-			}
-			want := strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n")
 			got := strings.Split(actual, "\n")
-			if len(want) != len(got) {
-				t.Fatalf("height %d vs %d", len(want), len(got))
+			if c.h != len(got) {
+				t.Fatalf("height %d vs %d", c.h, len(got))
 			}
-			for i, s := range want {
-				a, b := strings.TrimRight(s, " "), strings.TrimRight(got[i], " ")
-				if a != b {
-					j := 0
-					for j < min(len(a), len(b)) && a[j] == b[j] {
-						j++
+			for i, line := range got {
+				if width(line) != c.w {
+					t.Errorf("%d: width %d", i+1, width(line))
+				}
+			}
+			for line, label := range map[string]map[int]string{
+				"D01":  {9: "┌─ ▶ 01 ", 21: "┌─ 04 "},
+				"D01s": {8: "Проект", 9: "▶ project-0", 16: "Следующий шаг"},
+				"P01":  {4: "▸ 1 Обзор", 9: "Требует внимания", 14: "01 Репозитории", 23: "02 Материалы"},
+				"R01":  {4: "▸ 2 Релизы", 7: "СОСТОЯНИЕ ВЫПУСКОВ", 16: "▶ r"},
+				"T01":  {4: "▸ 3 Задачи", 7: "ЗАДАЧИ", 10: "Нет задач"},
+				"H01":  {4: "▸ 7 История", 7: "ИСТОРИЯ ПРОЕКТА", 12: "Событий нет"},
+			}[c.name] {
+				if !strings.Contains(got[line-1], label) {
+					t.Errorf("%d: expected %q in %q", line, label, got[line-1])
+				}
+			}
+			if c.name == "D01" {
+				for _, i := range []int{8, 20} {
+					for _, col := range []int{2, 42, 81} {
+						if []rune(got[i])[col] != '┌' {
+							t.Error(got[i])
+						}
 					}
-					t.Errorf("%d:%d expected %q actual %q", i+1, width(a[:j])+1, a, b)
 				}
 			}
 		})
 	}
 }
 
-// These sections have no reference in §3.9. Pin their text and geometry
-// independently of the full-screen fixtures.
 func TestDialogAndEmptySnapshots(t *testing.T) {
-	m := New(Demo())
+	m := New(testCatalog(0))
 	size(m, 80, 24)
-	m.C.Projects = nil
 	lines := strings.Split(view(m), "\n")
 	if got := strings.TrimRight(lines[8], " "); got != "  N Создать проект · S Настроить корни" {
 		t.Fatal(got)

@@ -17,7 +17,6 @@ import (
 
 const Help = `ProjectHub v0.1.0 · phub [--home DIR] [команда]
 Без команды: интерактивный каталог. PHUB_HOME или ~/.projecthub.
-demo   демонстрация в памяти без записи и запуска программ
 init   создать каталог
 doctor диагностика
 check [--project ID] [--json]
@@ -26,16 +25,10 @@ release record --project ID --repo ID --target TARGET --version VERSION --sha SH
 release void --project ID --id RELEASE_ID --reason TEXT --confirm
 check: 0 чисто, 1 требуется внимание, 2 ошибка.`
 
-type UI func(application.App, bool) error
+type UI func(application.App) error
 
 func Run(ctx context.Context, args []string, out, stderr io.Writer, ui UI) int {
 	fail := func(err any) int { fmt.Fprintln(stderr, Safe(fmt.Sprint(err))); return 2 }
-	if len(args) == 1 && args[0] == "demo" {
-		if e := ui(application.App{}, true); e != nil {
-			return fail(e)
-		}
-		return 0
-	}
 	global := flag.NewFlagSet("phub", flag.ContinueOnError)
 	global.SetOutput(io.Discard)
 	home := global.String("home", "", "")
@@ -52,7 +45,7 @@ func Run(ctx context.Context, args []string, out, stderr io.Writer, ui UI) int {
 	}
 	args = global.Args()
 	if len(args) == 0 {
-		if e := ui(a, false); e != nil {
+		if e := ui(a); e != nil {
 			return fail(e)
 		}
 		return 0
