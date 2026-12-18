@@ -158,6 +158,9 @@ func (s *Service) Plan(ctx context.Context, q Request) (Plan, error) {
 		p.MessageHash = digest([]byte(q.Message))
 	}
 	d := e.Def
+	if d.Executor == "internal" || d.Executor == "prompt" {
+		return p, errors.New("INTERACTIVE_PREVIEW_REQUIRED")
+	}
 	if q.Release != nil {
 		b := *q.Release
 		q.Release = &b

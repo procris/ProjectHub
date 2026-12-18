@@ -365,6 +365,7 @@ func (m *Model) View() tea.View {
 	view := tea.NewView(m.mouseFrame(v.render()))
 	view.Cursor = v.cursor
 	view.AltScreen = true
+	view.ReportFocus = true
 	view.MouseMode = tea.MouseModeCellMotion
 	if m.nativeMouse || m.modal != nil && m.modal.manual {
 		view.MouseMode = tea.MouseModeNone
@@ -463,6 +464,12 @@ func (v *canvas) catalog() {
 		v.put(7, 0, i18n.T("[X] Actions"))
 		v.action(7, i18n.T("[X] Actions"), "x")
 		workspace := i18n.T("[Shift+W] Workspace tasks")
+		actionBar := i18n.T("[Ctrl+E] Type action")
+		actionX := width(i18n.T("[X] Actions")) + 2
+		if actionX+width(actionBar) < (v.w-width(workspace))/2 {
+			v.put(7, actionX, actionBar)
+			v.action(7, actionBar, "ctrl+e")
+		}
 		v.put(7, (v.w-width(workspace))/2, workspace)
 		v.action(7, workspace, "shift+w")
 		button := i18n.T("[V] Select projects")

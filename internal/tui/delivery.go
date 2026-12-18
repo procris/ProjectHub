@@ -101,6 +101,23 @@ func (v *canvas) drawDeliveries(rows []deliveryRow) {
 	}
 	v.frame(0, 10+n, v.w, i18n.T("Details"), lines, border)
 }
+func (m *Model) filterTargets(p *Project) {
+	targets := []string{i18n.T("All")}
+	for _, r := range tracked(p) {
+		if !slices.Contains(targets, r.Release.Target) {
+			targets = append(targets, r.Release.Target)
+		}
+	}
+	m.menu(i18n.T("Target"), targets, func(i int) tea.Cmd {
+		m.environment = ""
+		if i > 0 {
+			m.environment = targets[i]
+		}
+		m.modal = nil
+		m.row = 0
+		return nil
+	})
+}
 func (m *Model) deliveryKey(p *Project, k string) (bool, tea.Cmd) {
 	switch k {
 	case "u", "p", "j":
@@ -109,21 +126,7 @@ func (m *Model) deliveryKey(p *Project, k string) (bool, tea.Cmd) {
 		m.selected = ""
 		return true, nil
 	case "e":
-		targets := []string{i18n.T("All")}
-		for _, r := range tracked(p) {
-			if !slices.Contains(targets, r.Release.Target) {
-				targets = append(targets, r.Release.Target)
-			}
-		}
-		m.menu(i18n.T("Target"), targets, func(i int) tea.Cmd {
-			m.environment = ""
-			if i > 0 {
-				m.environment = targets[i]
-			}
-			m.modal = nil
-			m.row = 0
-			return nil
-		})
+		m.filterTargets(p)
 		return true, nil
 	case "n":
 		m.newPlan(p)

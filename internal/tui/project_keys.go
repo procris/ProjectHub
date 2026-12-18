@@ -11,34 +11,30 @@ func (m *Model) catalogKey(k string) tea.Cmd {
 	case "u":
 		return m.resume()
 	case "x":
-		m.actions()
-		return nil
+		return m.builtin("open catalog actions", nil)
 	case "w":
 		m.why()
 		return nil
 	case "q", "ctrl+c":
 		return tea.Quit
 	case "tab":
-		if m.W >= 90 {
-			m.list = !m.list
-			m.top = 0
-		}
+		return m.builtin("toggle catalog", nil)
 	case "r":
-		return m.scan()
+		return m.builtin("refresh catalog", nil)
 	case "/":
-		m.search()
+		return m.builtin("search projects", nil)
 	case "f":
-		m.filterDialog(false)
+		return m.builtin("filter projects", nil)
 	case "n":
-		m.editProject(nil)
+		return m.builtin("create project", nil)
 	case "j":
-		m.newStarter()
+		return m.builtin("create starter", nil)
 	case "e", "enter":
 		if m.row < len(ps) {
 			if k == "e" {
-				m.editProject(ps[m.row])
+				return m.builtin("edit project", ps[m.row])
 			} else {
-				m.goPage(ps[m.row], "1", 0)
+				return m.builtin("open project", ps[m.row])
 			}
 		}
 	}
@@ -129,6 +125,8 @@ func (m *Model) projectKey(p *Project, k string) tea.Cmd {
 		if m.row < len(a) {
 			r := a[m.row].repo
 			switch k {
+			case "d":
+				m.diagnoseRepo(p, r)
 			case "r":
 				m.release(p, r)
 			case "enter":
@@ -137,7 +135,7 @@ func (m *Model) projectKey(p *Project, k string) tea.Cmd {
 		}
 	case "3":
 		if k == "n" {
-			m.editTask(p, nil)
+			return m.builtin("create task", p)
 		} else if k == "f" {
 			m.filterDialog(true)
 		} else if a := m.taskRows(p); m.row < len(a) {

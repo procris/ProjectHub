@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"github.com/procris/ProjectHub/internal/i18n"
+	"io/fs"
 	"slices"
 	"strings"
 	"time"
@@ -192,26 +193,28 @@ type Scan struct {
 	Last                                                          Event
 }
 type Event struct {
-	Component string `yaml:"component_id,omitempty" json:"component_id,omitempty"`
-	Artifact  string `yaml:"artifact,omitempty" json:"artifact,omitempty"`
-	Campaign  string `yaml:"campaign_id,omitempty" json:"campaign_id,omitempty"`
-	Item      string `yaml:"item_id,omitempty" json:"item_id,omitempty"`
-	Attempt   string `yaml:"attempt_id,omitempty" json:"attempt_id,omitempty"`
-	Report    string `yaml:"report_id,omitempty" json:"report_id,omitempty"`
-	Rollback  string `yaml:"rollback_of,omitempty" json:"rollback_of,omitempty"`
-	Doc       `yaml:",inline"`
-	Project   string    `yaml:"project_id" json:"project_id"`
-	Repo      string    `yaml:"repo_id,omitempty" json:"repo_id,omitempty"`
-	Target    string    `yaml:",omitempty" json:"target,omitempty"`
-	Criterion string    `yaml:",omitempty" json:"criterion,omitempty"`
-	Version   string    `yaml:",omitempty" json:"version,omitempty"`
-	SHA       string    `yaml:",omitempty" json:"sha,omitempty"`
-	Source    string    `yaml:",omitempty" json:"source,omitempty"`
-	Evidence  string    `yaml:",omitempty" json:"evidence,omitempty"`
-	Released  time.Time `yaml:"released_at,omitempty" json:"released_at"`
-	Recorded  time.Time `yaml:"recorded_at" json:"recorded_at"`
-	ReleaseID string    `yaml:"release_id,omitempty" json:"release_id,omitempty"`
-	Reason    string    `yaml:",omitempty" json:"reason,omitempty"`
+	PreviewRoot fs.FileInfo `yaml:"-" json:"-"`
+	Preview     string      `yaml:"-" json:"-"`
+	Component   string      `yaml:"component_id,omitempty" json:"component_id,omitempty"`
+	Artifact    string      `yaml:"artifact,omitempty" json:"artifact,omitempty"`
+	Campaign    string      `yaml:"campaign_id,omitempty" json:"campaign_id,omitempty"`
+	Item        string      `yaml:"item_id,omitempty" json:"item_id,omitempty"`
+	Attempt     string      `yaml:"attempt_id,omitempty" json:"attempt_id,omitempty"`
+	Report      string      `yaml:"report_id,omitempty" json:"report_id,omitempty"`
+	Rollback    string      `yaml:"rollback_of,omitempty" json:"rollback_of,omitempty"`
+	Doc         `yaml:",inline"`
+	Project     string    `yaml:"project_id" json:"project_id"`
+	Repo        string    `yaml:"repo_id,omitempty" json:"repo_id,omitempty"`
+	Target      string    `yaml:",omitempty" json:"target,omitempty"`
+	Criterion   string    `yaml:",omitempty" json:"criterion,omitempty"`
+	Version     string    `yaml:",omitempty" json:"version,omitempty"`
+	SHA         string    `yaml:",omitempty" json:"sha,omitempty"`
+	Source      string    `yaml:",omitempty" json:"source,omitempty"`
+	Evidence    string    `yaml:",omitempty" json:"evidence,omitempty"`
+	Released    time.Time `yaml:"released_at,omitempty" json:"released_at"`
+	Recorded    time.Time `yaml:"recorded_at" json:"recorded_at"`
+	ReleaseID   string    `yaml:"release_id,omitempty" json:"release_id,omitempty"`
+	Reason      string    `yaml:",omitempty" json:"reason,omitempty"`
 }
 type Reason struct {
 	Task     string         `json:"task_id,omitempty"`

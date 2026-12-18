@@ -68,7 +68,7 @@ func builderRows[T any](m *Model, title string, rows *[]T, caption func(T) strin
 	show(0)
 }
 
-func (m *Model) argumentRows(args *[]string, update func()) {
+func (m *Model) argumentRows(args *[]string, update func(), context builderContext) {
 	builderRows(m, i18n.T("Arguments"), args, func(s string) string { return fmt.Sprintf("%q", s) }, func(old *string, commit func(string)) {
 		menu := m.modal
 		s := ""
@@ -77,6 +77,7 @@ func (m *Model) argumentRows(args *[]string, update func()) {
 		}
 		m.form(i18n.T("Arguments"), []string{i18n.T("One argument (spaces preserved)")}, []string{s}, func(a []string) tea.Cmd { commit(a[0]); return nil })
 		m.modal.prev = menu
+		m.insertAction(context, true)
 	}, update)
 }
 
@@ -116,7 +117,7 @@ func (m *Model) workflowRows(steps *[]command.Step, update func()) {
 	}, update)
 }
 
-func (m *Model) platformRows(def *command.Definition, update func()) {
+func (m *Model) platformRows(def *command.Definition, update func(), context builderContext) {
 	parent := m.modal
 	var items []choice
 	for _, name := range []string{"linux", "darwin", "windows"} {
@@ -145,7 +146,7 @@ func (m *Model) platformRows(def *command.Definition, update func()) {
 		d.choices(1, d.fields[1].input.Value())
 		d.onKey = func(k string, _ tea.Msg) bool {
 			if k == "enter" && d.idx == 1 {
-				m.argumentRows(&p.Args, func() { s := f("%q", p.Args); d.fields[1].input.SetValue(s); d.choices(1, s) })
+				m.argumentRows(&p.Args, func() { s := f("%q", p.Args); d.fields[1].input.SetValue(s); d.choices(1, s) }, context)
 				return true
 			}
 			return false
@@ -158,7 +159,7 @@ func (b *commandDraft) cwdActions(m *Model, p *domain.Project, d *dialog, update
 	for _, key := range []string{"ctrl+d", "ctrl+f"} {
 		d.actions[key] = func() tea.Cmd {
 			s := d.values()
-			if s[cmdExecutor] != "process" {
+			if s[cmdExecutor] != "process" && !(key == "ctrl+d" && s[cmdExecutor] == "prompt") {
 				return nil
 			}
 			var binding, base, sub string

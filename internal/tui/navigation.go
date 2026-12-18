@@ -99,13 +99,19 @@ func (m *Model) input(k string, msg tea.Msg) tea.Cmd {
 	m.notice = ""
 	p := m.C.Find(m.project)
 	if p == nil {
+		if k == "ctrl+e" {
+			if rows := m.visible(); m.row >= 0 && m.row < len(rows) {
+				p = rows[m.row]
+			}
+			m.openActionInput(p)
+			return nil
+		}
 		if handled, cmd := m.selectionKey(k); handled {
 			return cmd
 		}
 		switch k {
 		case "shift+w":
-			m.workspaceTasks("")
-			return nil
+			return m.builtin("open workspace tasks", nil)
 		case "v":
 			m.selectProjects()
 			return nil
@@ -143,23 +149,19 @@ func (m *Model) input(k string, msg tea.Msg) tea.Cmd {
 	switch k {
 	case "4":
 		if p != nil && m.page != "4" {
-			m.agentChooser(p)
+			return m.builtin("open agent", p)
 		}
 		return nil
 	case "s":
-		m.settings()
-		return nil
+		return m.builtin("open settings", p)
 	case "t":
-		m.theme = (m.theme + 1) % 3
-		return nil
+		return m.builtin("cycle theme", p)
 	case "ctrl+r":
-		return m.scan()
+		return m.builtin("refresh catalog", p)
 	case "?":
-		m.helpDialog()
-		return nil
+		return m.builtin("open help", p)
 	case "!":
-		m.attention()
-		return nil
+		return m.builtin("open attention", p)
 	case "esc":
 		if n := len(m.stack); n > 0 {
 			m.position = m.stack[n-1]

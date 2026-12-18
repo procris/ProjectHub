@@ -90,7 +90,7 @@ func (s *Service) Execute(ctx context.Context, p Plan, a Approve, progress func(
 }
 func (s *Service) ExecuteReserved(ctx context.Context, p Plan, id string, a Approve, progress func(Progress)) Result {
 	r := Result{Schema: 1, Plan: p, Project: p.Project, Command: p.Command, State: "blocked", Code: "COMMAND_DRIFT"}
-	if p.Fingerprint == "" || p.seal() != p.Fingerprint || len(p.Blockers) > 0 {
+	if p.Has("internal") || p.Has("prompt") || p.Fingerprint == "" || p.seal() != p.Fingerprint || len(p.Blockers) > 0 {
 		return r
 	}
 	if len(p.Participants) == 0 {
@@ -115,6 +115,10 @@ func (s *Service) Resume(ctx context.Context, id, message string, a Approve, pro
 		return Result{State: "blocked", Code: "INVALID_JOURNAL"}
 	}
 	if r.State == "succeeded" || r.State == "finished_local" {
+		return r
+	}
+	if r.Plan.Has("internal") || r.Plan.Has("prompt") {
+		r.State, r.Code = "blocked", "COMMAND_REVIEW_REQUIRED"
 		return r
 	}
 	r.Plan.Request.Message = message

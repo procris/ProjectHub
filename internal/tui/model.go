@@ -308,6 +308,26 @@ func (m *Model) accept(s snapshot) tea.Cmd {
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	var cmd tea.Cmd
 	switch k := msg.(type) {
+	case promptDone:
+		if k.err != nil {
+			if m.modal == nil {
+				m.modal = k.preview
+				m.modal.err = Safe(k.err.Error())
+				return m, m.scan()
+			}
+			return m, tea.Batch(m.notify(Safe(k.err.Error())), m.scan())
+		}
+		return m, tea.Batch(m.notify(i18n.T("OpenCode exited")), m.scan())
+	case tea.BlurMsg:
+		if d := m.modal; d != nil {
+			if d.palette != nil {
+				d.palette.restore(d)
+			}
+			if d.capture {
+				d.capture = false
+				d.err = ""
+			}
+		}
 	case commandUpdate:
 		return m, m.commandUpdate(k)
 	case processExit:
@@ -400,7 +420,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if k.Text == "W" && m.modal == nil && m.project == "" {
 			name = "shift+w"
 		}
-		if handled, action := m.mouseKey(name); handled {
+		if d := m.modal; d != nil && (d.palette != nil || d.capture || d.actionInput != nil) {
+			cmd = m.input(name, k)
+		} else if handled, action := m.mouseKey(name); handled {
 			cmd = action
 		} else {
 			cmd = m.input(name, k)

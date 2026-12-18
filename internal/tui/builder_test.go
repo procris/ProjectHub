@@ -23,6 +23,153 @@ func builderFixture(t *testing.T, e command.Entry) *Model {
 	return m
 }
 
+func TestBuilderPromptTemplate(t *testing.T) {
+	m := builderFixture(t, command.Entry{})
+	d := m.modal
+	d.fields[cmdTitle].input.SetValue("Audit tests")
+	d.fields[cmdExecutor].input.SetValue("prompt")
+	d.changed(cmdExecutor)
+	if d.visible(cmdProgram) || d.visible(cmdSteps) || !d.visible(cmdPrompt) || !d.visible(cmdShortcut) {
+		t.Fatal("prompt fields")
+	}
+	d.focus(cmdPrompt)
+	m.dialogKey("enter", nil)
+	m.dialogKey("", tea.PasteMsg{Content: "界.\n\"$${literal}\""})
+	m.dialogKey("ctrl+home", nil)
+	m.dialogKey("right", nil)
+	if !strings.Contains(m.View().Content, "Insert placeholder") {
+		t.Fatal("missing visible placeholder action")
+	}
+	m.dialogKey("ctrl+space", nil)
+	picker := m.modal
+	for i, line := range picker.lines {
+		if strings.HasPrefix(line, "${repo.id}") {
+			picker.idx = i
+			m.dialogKey("enter", nil)
+			if m.modal != picker || picker.err == "" {
+				t.Fatal("unbound repository enabled")
+			}
+		}
+	}
+	m.dialogKey("home", nil)
+	m.dialogKey("enter", nil)
+	want := "界${project.id}.\n\"$${literal}\""
+	if d.editor.source != want || d.editor.pos != len("界${project.id}") {
+		t.Fatal(d.editor.source)
+	}
+	m.dialogKey("ctrl+s", nil)
+	m.dialogKey("ctrl+e", nil)
+	e := command.Entry{Key: "project/demo/audit-tests", Text: d.editor.source}
+	if code := command.Decode(&e); code != "" || e.Def.Terminal != "separate" || command.Body(e.Text) != want {
+		t.Fatalf("%s: %s", code, e.Text)
+	}
+	m.dialogKey("ctrl+end", nil)
+	m.dialogKey("f2", nil)
+	m.dialogKey("enter", nil)
+	m.dialogKey("ctrl+s", nil)
+	if d.editor != nil || d.values()[cmdPrompt] != want+"${project.id}" {
+		t.Fatal("source edit lost")
+	}
+}
+
+func TestBuilderInternalTemplate(t *testing.T) {
+	raw := "---\nschema: 1\nkind: command\nid: dependency-review\ntitle: Create dependency review\nscope: workspace\nexecutor: internal\naction: create task\narguments:\n  title: \"Review dependencies in ${project.title}\" # title\n  priority: high # priority\n  status: todo\n  body: |\n    Check direct dependencies for project ${project.id}.\n    Include upgrade risks and a rollback plan.\n---\nCreates one project task for the highlighted project.\n"
+	e := command.Entry{Key: "workspace/dependency-review", Text: strings.ReplaceAll(raw, "\n", "\r\n")}
+	m := builderFixture(t, e)
+	d := m.modal
+	if !d.visible(cmdArguments) || d.visible(cmdCwd) || d.visible(cmdPrompt) {
+		t.Fatal("internal fields")
+	}
+	d.focus(cmdArguments)
+	m.dialogKey("enter", nil)
+	form := m.modal
+	for i, field := range form.fields {
+		if strings.HasPrefix(field.label, "priority ") {
+			form.focus(i)
+			m.dialogKey("ctrl+space", nil)
+			if m.modal != form || len(field.options) == 0 {
+				t.Fatal("enum must use choices")
+			}
+		}
+		if strings.HasPrefix(field.label, "body ") {
+			form.focus(i)
+			m.dialogKey("f2", nil)
+			m.dialogKey("enter", nil)
+		}
+	}
+	m.dialogKey("ctrl+s", nil)
+	m.dialogKey("ctrl+e", nil)
+	e.Text = d.editor.source
+	if code := command.Decode(&e); code != "" || strings.Count(e.Def.Arguments["body"], "${project.id}") != 2 || !strings.Contains(e.Text, "# title") || !strings.Contains(e.Text, "# priority") || !strings.HasSuffix(e.Text, "highlighted project.\r\n") {
+		t.Fatalf("%s: %s", code, e.Text)
+	}
+	d.editor.pos = strings.Index(e.Text, "Review dependencies")
+	m.dialogKey("ctrl+space", nil)
+	m.dialogKey("enter", nil)
+	m.dialogKey("ctrl+s", nil)
+	if d.editor != nil || !strings.Contains(d.values()[cmdArguments], "${project.id}Review dependencies") {
+		t.Fatal("typed arguments did not refresh")
+	}
+}
+
+func TestBuilderCreatesInternal(t *testing.T) {
+	m := builderFixture(t, command.Entry{})
+	d := m.modal
+	d.fields[cmdTitle].input.SetValue("Review")
+	d.fields[cmdPreset].input.SetValue("New internal")
+	d.changed(cmdPreset)
+	d.focus(cmdAction)
+	m.dialogKey("right", nil)
+	if d.values()[cmdAction] != "create task" {
+		t.Fatal("expected first eligible action")
+	}
+	d.focus(cmdArguments)
+	m.dialogKey("enter", nil)
+	form := m.modal
+	m.dialogKey("ctrl+s", nil)
+	if m.modal != form || form.err == "" {
+		t.Fatal("missing title accepted")
+	}
+	m.dialogKey("", tea.PasteMsg{Content: "Check \"quotes\""})
+	m.dialogKey("ctrl+s", nil)
+	m.dialogKey("ctrl+e", nil)
+	e := command.Entry{Key: "project/demo/review", Text: d.editor.source}
+	if code := command.Decode(&e); code != "" || e.Def.Arguments["priority"] != "normal" || e.Def.Arguments["status"] != "todo" || e.Def.Arguments["title"] != `Check "quotes"` {
+		t.Fatalf("%s: %s", code, e.Text)
+	}
+}
+
+func TestBuilderProcessPlaceholderEligibility(t *testing.T) {
+	m := builderFixture(t, command.Entry{})
+	d := m.modal
+	d.fields[cmdTitle].input.SetValue("Check")
+	d.fields[cmdProgram].input.SetValue("go")
+	d.focus(cmdArgs)
+	m.dialogKey("enter", nil)
+	m.dialogKey("enter", nil)
+	m.dialogKey("", tea.PasteMsg{Content: "prefix="})
+	m.dialogKey("ctrl+space", nil)
+	for _, line := range m.modal.lines {
+		if strings.Contains(line, "${project.stage}") || strings.Contains(line, "${release.") {
+			t.Fatal(line)
+		}
+	}
+	m.dialogKey("enter", nil)
+	m.dialogKey("ctrl+s", nil)
+	m.dialogKey("esc", nil)
+	m.dialogKey("ctrl+e", nil)
+	ed := d.editor
+	ed.pos = strings.Index(ed.source, "prefix=")
+	if process, ok := ed.templateField(); !ok || !process {
+		t.Fatal(ed.source)
+	}
+	ed.pos = strings.Index(ed.source, "Check")
+	m.dialogKey("f2", nil)
+	if m.modal != d || ed.err == "" || !strings.Contains(ed.source, "prefix=${project.id}") {
+		t.Fatal("expected blocked insertion in definition title")
+	}
+}
+
 func TestBuilderGuidedProcess(t *testing.T) {
 	m := builderFixture(t, command.Entry{})
 	d := m.modal

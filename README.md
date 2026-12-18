@@ -1,4 +1,4 @@
-# ProjectHub 0.7.0
+# ProjectHub 0.8.0
 
 ProjectHub is a local catalog of projects, resources, tasks and actual releases. The TUI and CLI use the same Markdown files and default to English. Use a terminal at least 80×24, or 120×36 for a three-column grid. Building requires the Go version in `go.mod`. Repository checks require Git on PATH. The application builds without CGO.
 
@@ -10,6 +10,15 @@ go build ./cmd/phub
 ```
 
 In Windows Terminal use `.\phub.exe` and Windows paths. Without `--home`, ProjectHub uses `PHUB_HOME`, then `~/.projecthub`. If you skip `init`, press Tab and Enter to confirm creation at startup. Press N to add the first project to the empty workspace. Keep it separate from linked working trees. You can safely repeat `init`.
+
+## Keyboard commands and release checks
+
+* From the catalog, press **Ctrl+E**, type **c**, press **Tab**, type **t**, press **Right**, then **Enter**. This opens a task draft for the highlighted project, even with other cards checked. **?** searches the [action map](docs/action-map.md); Enter in that browser inserts a phrase. Try `create task --title "Update dependencies" --priority high`.
+* **6 → N** adds Process, Workflow, Prompt or Internal commands. [Two ready-to-use examples](docs/commands.md#interactive-commands) cover task creation and separate-terminal OpenCode. In the builder, **Ctrl+E** still edits Markdown.
+* Select **push git** on page **6**, press **K**, enter `GP`, then **Ctrl+S**. **Ctrl+P → Ctrl+G → Ctrl+P** opens the normal preview. No push happens until you approve it. The pair is optional. **F1** in the palette shows assignments.
+* If a release shows **Recorded · comparison unavailable**, inspect **2 → H**, then **2 → D**. [Check and repair the path](docs/release-troubleshooting.md) before considering any ledger change. There is no `lstat` program to install.
+
+See the [verification report](docs/v0.8-verification.md) and [pending owner walkthrough](docs/review-after-v0.8.md).
 
 ## Everyday controls, workspace tasks and batches
 

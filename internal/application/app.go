@@ -168,14 +168,21 @@ func (a App) inspect(ctx context.Context, c Catalog, only string) Catalog {
 			if r.Inactive {
 				continue
 			}
-			dir, e := platform.Resolve(r.Path, c.Machine.Roots)
+			report := platform.Diagnose(r.Path, c.Machine.Roots)
+			dir, e := report.Resolved, report.Err
 			r.Dir = dir
 			if e == nil && seen[dir] {
 				e = errors.New(i18n.T("Working tree already linked"))
 			}
 			if e != nil {
 				r.Problem = Safe(e.Error())
+				if report.Err != nil {
+					r.Problem = report.Category + " · " + report.Suggestion
+				}
 				r.State = "unknown"
+				streams := inspectStreams(ctx, p, *r)
+				sets[r] = &streams
+				r.Scan = streams[0].Scan
 				continue
 			}
 			seen[dir] = true
@@ -286,11 +293,20 @@ func Prepare(ctx context.Context, p *Project, roots map[string]string, ev Event)
 			return ev, cm, errors.New("INVALID_EVIDENCE")
 		}
 	}
-	dir, e := platform.Resolve(r.Path, roots)
+	report := platform.Diagnose(r.Path, roots)
+	if report.Err != nil {
+		return ev, cm, fmt.Errorf("%s · %s · %s: %w", i18n.T("Repository path"), report.Category, report.Suggestion, report.Err)
+	}
+	dir := report.Resolved
+	identity, e := os.Stat(dir)
 	if e != nil {
-		return ev, cm, e
+		return ev, cm, fmt.Errorf("%s: %w", i18n.T("Repository path"), e)
 	}
 	cm, e = gitcli.Resolve(ctx, dir, ev.SHA)
+	if e != nil {
+		return ev, cm, fmt.Errorf("%s: %w", i18n.T("Git commit"), e)
+	}
+	tip, e := gitcli.BranchTip(ctx, dir, r.Ref)
 	if e != nil {
 		return ev, cm, e
 	}
@@ -300,6 +316,9 @@ func Prepare(ctx context.Context, p *Project, roots map[string]string, ev Event)
 	ev.Source = "manual"
 	ev.Criterion = matches[0].Release.Criterion
 	ev.Released = ev.Released.UTC()
+	ev.Recorded = time.Time{}
+	ev.Preview = Seal([]any{p.Hash, dir, roots, r.Ref, tip, ev})
+	ev.PreviewRoot = identity
 	ev.Recorded = time.Now().UTC()
 	if ev.Released.After(ev.Recorded) {
 		return ev, cm, errors.New(i18n.T("Release time is in the future"))
@@ -318,12 +337,38 @@ func (a App) Record(ctx context.Context, p *Project, roots map[string]string, ev
 		}
 	} else {
 		var e error
-		ev, _, e = Prepare(ctx, p, roots, ev)
+		current := a.Load()
+		fresh := current.Find(p.ID)
+		if fresh != nil && ev.Preview != "" {
+			// A lost acknowledgement must be recoverable even after the
+			// source directory goes offline. Only match the exact prior fact.
+			for _, prior := range fresh.Events {
+				if prior.ID == ev.ID && prior.Kind == "release" {
+					prior.Recorded = ev.Recorded
+					if Seal(prior) == Seal(ev) {
+						return prior.ID, nil
+					}
+					return "", errors.New(i18n.T("Release preview changed. Review again"))
+				}
+			}
+		}
+		if fresh == nil || fresh.Hash != p.Hash {
+			return "", errors.New(i18n.T("Project changed or history corrupted; reload the workspace"))
+		}
+		preview, identity := ev.Preview, ev.PreviewRoot
+		ev, _, e = Prepare(ctx, fresh, current.Machine.Roots, ev)
 		if e != nil {
 			return "", e
 		}
+		if preview != "" && (ev.Preview != preview || identity == nil || !os.SameFile(identity, ev.PreviewRoot)) {
+			return "", errors.New(i18n.T("Release preview changed. Review again"))
+		}
 	}
-	return a.Append(ev, p.Hash)
+	id, err := a.Append(ev, p.Hash)
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", i18n.T("Cannot write release history. Check workspace permissions"), err)
+	}
+	return id, nil
 }
 func History(p *Project, repo string) []Event {
 	a := []Event{}

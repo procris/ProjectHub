@@ -40,6 +40,9 @@ func (m *Model) resume() tea.Cmd {
 		}
 		p = ps[m.row]
 	}
+	return m.resumeProject(p)
+}
+func (m *Model) resumeProject(p *Project) tea.Cmd {
 	if m.app.Home == "" {
 		m.resumeMenu(application.BuildResume(p, m.now, len(m.C.Diagnostics) > 0))
 		return nil

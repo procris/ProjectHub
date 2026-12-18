@@ -117,6 +117,12 @@ func (v *canvas) relationships(p *Project) {
 	}
 	v.status = r.Code + " " + i18n.T(r.Problem) + " " + Short(r.Reviewed) + " → " + Short(r.Observed) + " · " + i18n.Count(r.Count, "file", "files")
 }
+func (m *Model) filterLinks() {
+	m.form(i18n.T("Filter"), []string{i18n.T("Source, type or state")}, []string{m.linkFilter}, func(s []string) tea.Cmd { m.linkFilter = s[0]; m.row = 0; m.modal = nil; return nil })
+}
+func (m *Model) newLink(p *Project) {
+	m.editLink(p, Link{Consumer: p.ID, Mode: "track", Choice: "pending", Watch: Watch{Kind: "branch", Ref: "refs/heads/main"}, Type: "library"}, false)
+}
 func (m *Model) relationshipKey(p *Project, k string) tea.Cmd {
 	switch k {
 	case "l":
@@ -128,10 +134,10 @@ func (m *Model) relationshipKey(p *Project, k string) tea.Cmd {
 		m.selected = ""
 		return nil
 	case "f":
-		m.form(i18n.T("Filter"), []string{i18n.T("Source, type or state")}, []string{m.linkFilter}, func(s []string) tea.Cmd { m.linkFilter = s[0]; m.row = 0; m.modal = nil; return nil })
+		m.filterLinks()
 		return nil
 	case "n":
-		m.editLink(p, Link{Consumer: p.ID, Mode: "track", Choice: "pending", Watch: Watch{Kind: "branch", Ref: "refs/heads/main"}, Type: "library"}, false)
+		m.newLink(p)
 		return nil
 	}
 	rows := m.relationshipRows(p)

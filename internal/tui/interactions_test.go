@@ -309,6 +309,11 @@ func TestRecordFromTUI(t *testing.T) {
 	apply(press(m, "ctrl+s"))
 	git("commit", "--allow-empty", "-m", "новая вершина")
 	apply(press(m, "tab", "enter"))
+	if len(a.Load().Find("p").Events) != 0 || m.modal == nil || m.modal.kind != "form" || m.modal.values()[2] != sha || m.modal.err == "" {
+		t.Fatal("tip drift must preserve the reviewed SHA and require a new confirmation", view(m))
+	}
+	apply(press(m, "ctrl+s"))
+	apply(press(m, "tab", "enter"))
 	q := a.Load().Find("p")
 	if len(q.Events) != 1 || q.Events[0].SHA != sha {
 		t.Fatal(q.Events)

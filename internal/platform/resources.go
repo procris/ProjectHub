@@ -13,27 +13,39 @@ import (
 )
 
 func Resolve(path string, roots map[string]string) (string, error) {
+	r := PathReport{Raw: path}
+	return r.resolve(roots)
+}
+
+func (r *PathReport) resolve(roots map[string]string) (string, error) {
+	path := r.Raw
 	if filepath.IsAbs(path) {
+		r.Candidate = path
 		return filepath.EvalSymlinks(path)
 	}
 	s, ok := strings.CutPrefix(path, "root://")
 	k, rel, _ := strings.Cut(s, "/")
 	if !ok || !ID(k) || rel != "" && !filepath.IsLocal(rel) {
+		r.Category, r.Operation, r.Failed = "unsafe-path", "validate", path
 		return "", errors.New(i18n.T("Unsafe path"))
 	}
 	if !filepath.IsAbs(roots[k]) {
+		r.Category, r.Operation, r.Failed = "missing-mapping", "lookup", k
 		return "", fmt.Errorf(i18n.T("Configure root %s on this machine"), k)
 	}
+	r.Root = roots[k]
 	base, e := filepath.EvalSymlinks(roots[k])
 	if e != nil {
 		return "", e
 	}
-	p, e := filepath.EvalSymlinks(filepath.Join(base, rel))
+	r.Root, r.Candidate = base, filepath.Join(base, rel)
+	p, e := filepath.EvalSymlinks(r.Candidate)
 	if e != nil {
 		return "", e
 	}
-	r, e := filepath.Rel(base, p)
-	if e != nil || !filepath.IsLocal(r) {
+	local, e := filepath.Rel(base, p)
+	if e != nil || !filepath.IsLocal(local) {
+		r.Category, r.Operation, r.Failed = "outside-root", "containment", p
 		return "", errors.New(i18n.T("Link escapes the root"))
 	}
 	return p, nil

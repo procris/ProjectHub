@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"maps"
 	"os/exec"
 	"slices"
@@ -8,9 +9,11 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/procris/ProjectHub/internal/actions"
 	"github.com/procris/ProjectHub/internal/command"
 	"github.com/procris/ProjectHub/internal/domain"
 	"github.com/procris/ProjectHub/internal/i18n"
+	"github.com/procris/ProjectHub/internal/platform"
 )
 
 const (
@@ -31,12 +34,19 @@ const (
 	cmdSelect
 	cmdError
 	cmdSteps
+	cmdTerminal
+	cmdPrompt
+	cmdAction
+	cmdArguments
+	cmdShortcut
 	cmdMarkdown
 )
 
 func (b *commandDraft) load(raw string, d command.Definition) {
 	b.raw, b.baseline, b.def = raw, d, d
 	b.def.Args = slices.Clone(d.Args)
+	b.def.Arguments = maps.Clone(d.Arguments)
+	b.body = command.Body(raw)
 	b.def.Steps = slices.Clone(d.Steps)
 	b.def.Platforms = maps.Clone(d.Platforms)
 }
@@ -71,10 +81,8 @@ func (m *Model) commandBuilder(p *domain.Project, e command.Entry) {
 			program, custom = "custom", program
 		}
 		preset := "Blank process"
-		if t.Executor == "workflow" {
-			preset = "Existing workflow"
-		} else if b.raw != "" {
-			preset = "Existing process"
+		if b.raw != "" {
+			preset = "Existing " + t.Executor
 		}
 		var steps, overrides []string
 		for _, step := range t.Steps {
@@ -84,11 +92,15 @@ func (m *Model) commandBuilder(p *domain.Project, e command.Entry) {
 			p := t.Platforms[name]
 			overrides = append(overrides, f("%s: %s %q", name, p.Program, p.Args))
 		}
+		action := t.Action
+		if a, ok := actions.Lookup(action); ok {
+			action = a.Phrase
+		}
 		return []string{preset, t.ID, t.Title, t.Scope, b.repo, t.Cwd, t.CwdPath, t.Executor, program, custom,
 			f("%q", t.Args), strconv.Itoa(t.Timeout), strings.Join(t.Env, ", "), strings.Join(overrides, " · "),
-			t.Select, t.OnError, strings.Join(steps, " → "), "Ctrl+E"}
+			t.Select, t.OnError, strings.Join(steps, " → "), t.Terminal, b.body, action, f("%v", t.Arguments), "no", "Ctrl+E"}
 	}
-	labels := []string{"Preset", "ID (blank: generate from title)", "Title", "Definition scope", "Repository (owner or preview target)", "Working directory", "cwd_path · subdirectory / root://", "Executor", "Program", "Custom executable", "Arguments", "Timeout (seconds)", "Environment names (comma-separated)", "Platform overrides", "Selection", "On error", "Steps", "Markdown"}
+	labels := []string{"Preset", "ID (blank: generate from title)", "Title", "Definition scope", "Repository (owner or preview target)", "Working directory", "cwd_path · subdirectory / root://", "Executor", "Program", "Custom executable", "Arguments", "Timeout (seconds)", "Environment names (comma-separated)", "Platform overrides", "Selection", "On error", "Steps", "Terminal", "Prompt", "Action", "Arguments", "Shortcut", "Markdown"}
 	for i := range labels {
 		labels[i] = i18n.T(labels[i])
 	}
@@ -97,7 +109,7 @@ func (m *Model) commandBuilder(p *domain.Project, e command.Entry) {
 	d := m.modal
 	set := func(i int, s string) { d.fields[i].input.SetValue(s) }
 	get := func(i int) string { return d.fields[i].input.Value() }
-	presets := []string{"Blank process", "Bash script", "New workflow"}
+	presets := []string{"Blank process", "Bash script", "New workflow", "New prompt", "New internal"}
 	if b.raw != "" {
 		presets = append([]string{initial[0]}, presets...)
 	}
@@ -111,7 +123,18 @@ func (m *Model) commandBuilder(p *domain.Project, e command.Entry) {
 	for _, r := range repos {
 		d.fields[cmdRepo].options = append(d.fields[cmdRepo].options, choice{id: r.ID, caption: r.Title + " · " + r.ID, help: r.Path})
 	}
-	d.choices(cmdExecutor, "process", "workflow")
+	d.choices(cmdExecutor, "process", "workflow", "prompt", "internal")
+	d.choices(cmdTerminal, "separate")
+	d.choices(cmdShortcut, "no", "yes")
+	d.fields[cmdShortcut].options[1].caption = i18n.T("Set shortcut after saving")
+	d.choices(cmdAction, "")
+	for _, a := range actions.All {
+		c := choice{id: a.Phrase, caption: a.Phrase, help: i18n.T(a.Help)}
+		if !a.Saved {
+			c.disabled = i18n.T("Unavailable in saved commands")
+		}
+		d.fields[cmdAction].options = append(d.fields[cmdAction].options, c)
+	}
 	d.fields[cmdExecutor].options[0].help = i18n.T("Run one executable with separate arguments")
 	d.fields[cmdExecutor].options[1].help = i18n.T("Run a sequence of validated steps")
 	d.choices(cmdProgram, append(programs, "custom")...)
@@ -129,34 +152,64 @@ func (m *Model) commandBuilder(p *domain.Project, e command.Entry) {
 		if get(cmdScope) == "workspace" {
 			d.choices(cmdCwd, "repo", "custom", "workspace")
 		}
-		for _, i := range []int{cmdArgs, cmdPlatforms, cmdSteps, cmdMarkdown} {
+		for _, i := range []int{cmdArgs, cmdPlatforms, cmdSteps, cmdPrompt, cmdArguments, cmdMarkdown} {
 			value := get(i)
-			d.fields[i].options = []choice{{id: value, caption: value + " ↵"}}
+			d.fields[i].options = []choice{{id: value, caption: domain.Safe(value) + " ↵"}}
 		}
 		d.hint = i18n.T("Ctrl+E Markdown · Ctrl+F Script · Ctrl+D Resolved cwd")
-		if get(cmdExecutor) == "workflow" {
+		switch get(cmdExecutor) {
+		case "workflow", "internal":
 			d.hint = "Ctrl+E Markdown"
+		case "prompt":
+			d.hint = i18n.T("Ctrl+E Markdown · Ctrl+D Resolved cwd")
 		}
 	}
 	refresh()
 	d.hidden = func(i int) bool {
-		workflow := get(cmdExecutor) == "workflow"
+		ex := get(cmdExecutor)
+		hasCwd := ex == "process" || ex == "prompt"
 		switch i {
 		case cmdRepo:
-			return get(cmdScope) != "repo" && (workflow || get(cmdCwd) == "workspace" || get(cmdCwd) == "custom" && strings.HasPrefix(get(cmdPath), "root://"))
+			return get(cmdScope) != "repo" && (ex == "workflow" || get(cmdCwd) == "workspace" || get(cmdCwd) == "custom" && strings.HasPrefix(get(cmdPath), "root://"))
+		case cmdCwd:
+			return !hasCwd
 		case cmdPath:
-			return workflow || get(cmdCwd) != "custom"
+			return !hasCwd || get(cmdCwd) != "custom"
 		case cmdCustom:
-			return workflow || get(cmdProgram) != "custom"
+			return ex != "process" || get(cmdProgram) != "custom"
 		case cmdSelect, cmdError, cmdSteps:
-			return !workflow
-		case cmdCwd, cmdProgram, cmdArgs, cmdTimeout, cmdEnv, cmdPlatforms:
-			return workflow
+			return ex != "workflow"
+		case cmdProgram, cmdArgs, cmdTimeout, cmdEnv, cmdPlatforms:
+			return ex != "process"
+		case cmdPrompt, cmdTerminal:
+			return ex != "prompt"
+		case cmdAction:
+			return ex != "internal"
+		case cmdArguments:
+			a, ok := actions.Lookup(get(cmdAction))
+			return ex != "internal" || !ok || len(a.Args) == 0
 		}
 		return false
 	}
 	preset, executor := initial[0], initial[cmdExecutor]
 	d.changed = func(i int) tea.Cmd {
+		if i == cmdAction && get(i) != values()[cmdAction] {
+			next := get(i)
+			apply := func() tea.Cmd {
+				m.modal = d
+				b.def.Action, b.def.Arguments = next, nil
+				set(i, next)
+				set(cmdArguments, values()[cmdArguments])
+				refresh()
+				return nil
+			}
+			if len(b.def.Arguments) > 0 {
+				set(i, values()[cmdAction])
+				m.confirm(i18n.T("Replace action?"), i18n.T("Arguments will be reset"), apply)
+				return nil
+			}
+			return apply()
+		}
 		if i == cmdScope && get(i) != "workspace" && get(cmdCwd) == "workspace" {
 			set(cmdCwd, "repo")
 		}
@@ -174,7 +227,10 @@ func (m *Model) commandBuilder(p *domain.Project, e command.Entry) {
 			m.modal = d
 			preset = target
 			if i == cmdExecutor {
-				preset = map[string]string{"workflow": "New workflow", "process": "Blank process"}[target]
+				preset = "New " + target
+				if target == "process" {
+					preset = "Blank process"
+				}
 			}
 			if strings.HasPrefix(preset, "Existing ") {
 				b.load(b.raw, b.baseline)
@@ -190,20 +246,24 @@ func (m *Model) commandBuilder(p *domain.Project, e command.Entry) {
 						set(cmdID, "check-script")
 					}
 				case "New workflow":
-					b.def.Executor, b.def.Select, b.def.OnError = "workflow", "explicit", "stop"
+					b.def.Executor, b.def.Select, b.def.OnError, b.def.Cwd, b.def.Timeout = "workflow", "explicit", "stop", "", 0
 					b.def.Steps = []command.Step{{Use: "preflight"}}
+				case "New prompt":
+					b.def.Executor, b.def.Terminal, b.def.Timeout = "prompt", "separate", 0
+				case "New internal":
+					b.def.Executor, b.def.Cwd, b.def.Timeout = "internal", "", 0
 				}
 			}
 			executor = b.def.Executor
 			set(cmdPreset, preset)
 			a := values()
-			for j := cmdCwd; j < cmdMarkdown; j++ {
+			for j := cmdCwd; j < cmdShortcut; j++ {
 				set(j, a[j])
 			}
 			refresh()
 			return nil
 		}
-		if b.raw != "" || executor == "workflow" || get(cmdProgram) != "custom" || get(cmdCustom) != "" || len(b.def.Args)+len(b.def.Platforms) > 0 || get(cmdEnv) != "" || get(cmdCwd) != "repo" || get(cmdTimeout) != "300" {
+		if b.raw != "" || executor != "process" || get(cmdProgram) != "custom" || get(cmdCustom) != "" || len(b.def.Args)+len(b.def.Platforms) > 0 || get(cmdEnv) != "" || get(cmdCwd) != "repo" || get(cmdTimeout) != "300" {
 			m.confirm(i18n.T("Replace executor settings?"), i18n.T("Arguments, overrides and steps will be reset"), apply)
 			return nil
 		}
@@ -232,7 +292,30 @@ func (m *Model) commandBuilder(p *domain.Project, e command.Entry) {
 				return nil
 			}
 		}
-		return m.write(func() error { return m.app.Commands.Save(p.ID, repo, t.ID, t.Scope, raw, e.Hash) })
+		save := func() error { return m.app.Commands.Save(p.ID, repo, t.ID, t.Scope, raw, e.Hash) }
+		if s[cmdShortcut] == "yes" {
+			return m.async(save, func() tea.Cmd {
+				key := map[string]string{"workspace": "workspace/", "project": "project/" + p.ID + "/", "repo": "repo/" + p.ID + "/" + repo + "/"}[t.Scope] + t.ID
+				m.modal, m.deferred = nil, nil
+				m.editShortcut(p, command.Entry{Key: key, Repo: repo, Title: t.Title, Def: t, Text: raw})
+				return tea.Batch(m.notify(i18n.T("Saved")), m.scan())
+			})
+		}
+		return m.write(save)
+	}
+	context := func() map[string]string {
+		var r *domain.Repo
+		if d.visible(cmdRepo) && get(cmdRepo) != "" {
+			r = p.Repo(get(cmdRepo))
+			if r != nil && strings.HasPrefix(r.Path, "root://") {
+				if path, err := platform.Resolve(r.Path, m.C.Machine.Roots); err == nil {
+					local := *r
+					local.Path = path
+					r = &local
+				}
+			}
+		}
+		return command.Values(p, r, nil)
 	}
 	d.actions["ctrl+e"] = func() tea.Cmd {
 		s := d.values()
@@ -250,6 +333,7 @@ func (m *Model) commandBuilder(p *domain.Project, e command.Entry) {
 		d.err = ""
 		ed := &b.editor
 		ed.original, ed.source, ed.err = raw, raw, ""
+		ed.context = context
 		ed.apply = func(src string) error {
 			parsed, err := b.parse(src, s[cmdRepo])
 			if err != nil {
@@ -263,7 +347,7 @@ func (m *Model) commandBuilder(p *domain.Project, e command.Entry) {
 				presets = append(presets, preset)
 				d.fields[cmdPreset].options = append(d.fields[cmdPreset].options, choice{id: preset, caption: i18n.T(preset)})
 			}
-			for j := 0; j < cmdMarkdown; j++ {
+			for j := 0; j < cmdShortcut; j++ {
 				set(j, a[j])
 			}
 			if src != e.Text {
@@ -283,7 +367,7 @@ func (m *Model) commandBuilder(p *domain.Project, e command.Entry) {
 		}
 		update := func() {
 			a := values()
-			for _, i := range []int{cmdArgs, cmdPlatforms, cmdSteps} {
+			for _, i := range []int{cmdArgs, cmdPlatforms, cmdSteps, cmdPrompt, cmdArguments} {
 				set(i, a[i])
 			}
 			refresh()
@@ -292,11 +376,22 @@ func (m *Model) commandBuilder(p *domain.Project, e command.Entry) {
 		case cmdMarkdown:
 			d.actions["ctrl+e"]()
 		case cmdArgs:
-			m.argumentRows(&b.def.Args, update)
+			m.argumentRows(&b.def.Args, update, context)
+		case cmdPrompt:
+			d.editor = &sourceEditor{source: b.body, original: b.body, prompt: true, context: context, nl: sourceNL(b.raw), apply: func(text string) error {
+				if strings.TrimSpace(text) == "" {
+					return errors.New(i18n.T("Prompt is required"))
+				}
+				b.body = text
+				update()
+				return nil
+			}}
+		case cmdArguments:
+			m.internalArguments(&b.def, update, context)
 		case cmdSteps:
 			m.workflowRows(&b.def.Steps, update)
 		case cmdPlatforms:
-			m.platformRows(&b.def, update)
+			m.platformRows(&b.def, update, context)
 		default:
 			return false
 		}

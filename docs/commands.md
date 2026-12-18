@@ -2,6 +2,73 @@
 
 Open a project and press **6**, or use **Ctrl+P** or **:** on a highlighted project or task. The palette searches titles, IDs and descriptions. Enter previews the selected definition. Esc returns. Preview uses local evidence, including cached upstream refs that can be stale. It creates no journal, runs no user code and contacts no remote. `WORKSPACE_BUSY` means a lock or pending Markdown write prevented a consistent preview. Finish normal workspace recovery and preview again.
 
+## Catalog actions
+
+**Ctrl+E** opens the action input on the catalog grid or list. Start `create task`, accept one word at a time with Tab or Right, and press Enter to open the form. Up/Down cycles alternatives. Brackets distinguish the completion under `NO_COLOR`. A partial phrase does not run. **?** opens the searchable [reference](action-map.md); Enter inserts the chosen phrase, Esc restores the draft. Inside a quoted value `?` is literal. English phrases work in both language packs.
+
+Use `create task --project api --title "Review dependencies" --priority high` for one project. Prefer exact IDs when names repeat. `record release --repo backend` opens the normal stream chooser or draft. For an exact stream use `--stream backend/default/production/deploy`. `select matching` adds matches to the review set. Singular actions never distribute tasks to checked cards.
+
+## Palette shortcuts
+
+Open **6**, select `builtin/push-git`, press **K**, type `GP` or `^gp`, and save with **Ctrl+S**. Alternatively use **F2** to record two Ctrl letters. Clear the field to remove the binding. The builder's Shortcut choice opens this editor after saving. `command-shortcuts.md` stores uppercase pairs by qualified ID separately from command files and trust. Reassignment asks for confirmation. Conflicting manual edits disable that pair. **F1** shows stale assignments and conflicts.
+
+Open **Ctrl+P** or **:**. Press **Ctrl+G** to see all `^G_` matches regardless of earlier search text. Hold Ctrl and press P or release and press Ctrl+P again. Arrows and Enter work too. Both paths open one preview. The normal trust, commit and push approvals still apply. Esc or Backspace restores the previous search and row; Esc again closes. Ordinary text resumes search. Ctrl+C is reserved. Some terminals alias Ctrl+H/I/J/M or intercept combinations. Check with F2 and keep text search available.
+
+## Interactive commands
+
+Save this as `commands/dependency-review.md` in the workspace:
+
+```yaml
+---
+schema: 1
+kind: command
+id: dependency-review
+title: Create dependency review
+scope: workspace
+executor: internal
+action: create task
+arguments:
+  title: "Review dependencies in ${project.title}"
+  priority: high
+  status: todo
+  body: |
+    Check direct dependencies for project ${project.id}.
+    Include upgrade risks and a rollback plan.
+---
+Creates one project task for the highlighted project.
+```
+
+Select a project, preview the fully rendered fields and press **L** to review and confirm. The Markdown body describes the command; `arguments.body` becomes the task text. A confirmed task uses its operation ID. After an interrupted acknowledgement, inspect **6 → H** and use **R** on an uncertain internal run to reconcile a published task. Starting a new invocation deliberately creates a different ID.
+
+Saved actions support `create task`, `create workspace-task`, `open project`, `open tasks`, `open board`, `open history`, `search projects` and `resume project`. Other actions remain available through their normal workflows. Prompt and Internal require interactive review. They cannot run as release methods, batch children or unattended CLI process plans.
+
+Save the following as `projects/<project-id>/commands/audit-tests.md`:
+
+```yaml
+---
+schema: 1
+kind: command
+id: audit-tests
+title: Review test coverage
+scope: project
+executor: prompt
+cwd: repo
+terminal: separate
+---
+Review test coverage in `${project.title}`.
+Focus on `${repo.id}` and suggest three missing tests.
+```
+
+* **R** selects one repository. Review its resolved directory. A prompt also supports `cwd: custom` with `cwd_path`, or `cwd: workspace` in a workspace definition. **E** opens the definition editor. Review multiline text, including trailing newlines.
+* **T** selects a machine-local profile. Press **T** again in that menu for a harmless helper test. Linux requires a graphical desktop with `ptyxis`, `kgx` or `gnome-terminal`. macOS uses `/usr/bin/open` and Terminal with a fixed helper document. Windows uses a new native console. Automatic detection never falls back to running in ProjectHub's own terminal.
+* **M** selects interactive startup or explicit noninteractive [OpenCode Run](https://opencode.ai/docs/cli/). Press **L** to check the displayed executable and approve a help probe. Interactive requires advertised `--prompt` support; Run checks `opencode run --help`. No prompt is sent during the probe. Review the returned preview and press **L** to confirm launch. Run waits for Enter before closing. ProjectHub remains usable.
+* The helper authenticates a short-lived request over local loopback, rechecks identities and holds the writer lease until OpenCode exits. A launcher exit alone cannot establish success. Inspect **6 → H** for the outcome. An uncertain launch is never automatically repeated. Check the other window, working tree and running processes before any new invocation.
+* Never include secrets. OpenCode may send text to a provider. The argument can be visible to local process inspection. The command Markdown contains the template. The run journal stores a digest instead of rendered prompt text. A prompt must be nonblank UTF-8, at most 12,000 bytes, without NUL.
+
+### Placeholder insertion
+
+Use **F2 Insert placeholder** or **Ctrl+Space** in a supported field or editor. Text substitution occurs once. Use `$${project.id}` for a literal `${project.id}` in a prompt or internal argument. Process expansion keeps its existing rules. Project values include `project.id`, `project.title`, `project.stage`, `project.next_step` and sorted `project.tags`. A bound repository supplies `repo.id`, `repo.title` and local `repo.path`. An existing task supplies `task.id` and `task.title`. Missing context blocks expansion. Version and release variables retain their process-only restrictions.
+
 ## Define a command
 
 Use **N** to create, **E** to edit, **O** to open the file, **D** to disable, **R** to reload, **H** for runs and **X** to revoke session trust. Keep the form ID, scope and front matter consistent. Built-ins are read-only. You can also use an external editor.

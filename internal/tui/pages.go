@@ -11,7 +11,16 @@ import (
 
 func state(r Repo) string {
 	if r.Problem != "" {
-		return "? " + r.Problem
+		if !r.Release.Enabled {
+			return i18n.T("· Disabled")
+		}
+		if strings.Contains(r.Problem, "CONFLICTING_RELEASES") {
+			return i18n.T("Conflicting release facts")
+		}
+		if r.Last.SHA != "" {
+			return i18n.T("Recorded · comparison unavailable")
+		}
+		return i18n.T("No confirmed release")
 	}
 	return map[string]string{"current": i18n.T("✓ Current"), "equivalent": i18n.T("✓ Equivalent"), "pending": i18n.T("↑ Unreleased"), "first_pending": i18n.T("↑ First release"), "disabled": i18n.T("· Disabled"), "empty": i18n.T("· No commits"), "unknown": i18n.T("? No data"), "diverged": i18n.T("? Diverged"), "ref_behind": i18n.T("? Branch behind")}[r.State]
 }
@@ -30,7 +39,7 @@ func (v *canvas) banner(p *Project, r Repo, y int, overview bool) {
 	b := i18n.T("Local branch ") + r.Local()
 	if r.Problem != "" {
 		a = r.Problem
-		b = i18n.T("Check settings and clone completeness")
+		b = releaseFact(r)
 	}
 	if r.State == "unknown" && r.Problem == "" {
 		a = i18n.T("Record the previous release or select never")
@@ -40,7 +49,7 @@ func (v *canvas) banner(p *Project, r Repo, y int, overview bool) {
 		a = p.Reasons[0].Message
 		b = p.Reasons[0].Action
 	}
-	if r.Pending() {
+	if r.Problem == "" && r.Pending() {
 		for _, c := range tracked(p) {
 			if c.Current() && c.Release.Target == r.Release.Target {
 				prefix := f(i18n.T("%s released"), c.Title+" "+c.Last.Version)
@@ -222,7 +231,7 @@ func (v *canvas) releases(p *Project) {
 	}
 	v.help = i18n.T("Esc Back    ↑↓ Select    Enter Details    0 Projects    ! Attention    ? Help")
 	if len(a) == 0 {
-		v.put(7, 0, i18n.T("No tracked repositories · 1 Overview"))
+		v.put(7, 0, i18n.T("No tracked repositories · 1 Overview → E Edit → Release tracking"))
 		v.help = i18n.T("Esc Back   H Release history   ? Help")
 		return
 	}
@@ -277,7 +286,14 @@ func (v *canvas) releases(p *Project) {
 	if r.State == "unknown" && r.Problem == "" {
 		lines[0] += i18n.T(" · record the latest release")
 	}
-	if r.Count > 0 && r.Last.SHA != "" {
+	if r.Problem != "" {
+		if len(lines) > 1 {
+			lines[1] = r.Problem
+		}
+		if len(lines) > 2 {
+			lines[2] = releaseFact(r)
+		}
+	} else if r.Count > 0 && r.Last.SHA != "" {
 		lines[0] = f("%s .. %s   /   %s   +%d −%d", r.Prefix(r.Last.SHA), r.Prefix(r.Tip), i18n.Count(r.Files, "file", "files"), r.Plus, r.Minus)
 		if len(lines) > 1 {
 			lines[1] = dash(v.w - 4)
@@ -287,7 +303,8 @@ func (v *canvas) releases(p *Project) {
 		}
 	}
 	v.frame(0, y, v.w, r.Title+" · "+r.Release.Target+" → "+r.Local(), lines, border)
-	v.put(v.H-5, 0, i18n.T("[R] Record release")+"    "+i18n.T("[H] Release history"))
+	v.put(v.H-5, 0, i18n.T("[R] Record release")+"    "+i18n.T("[H] Release history")+"    "+i18n.T("[D] Diagnose repository path"))
+	v.action(v.H-5, i18n.T("[D] Diagnose repository path"), "d")
 	v.action(v.H-5, i18n.T("[R] Record release"), "r")
 	v.action(v.H-5, i18n.T("[H] Release history"), "h")
 }

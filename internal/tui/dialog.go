@@ -19,6 +19,9 @@ type field struct {
 	multi                    bool
 }
 type dialog struct {
+	palette                *commandPalette
+	capture                bool
+	actionInput            *actionInput
 	editor                 *sourceEditor
 	picker                 bool
 	hidden                 func(int) bool
@@ -133,7 +136,13 @@ func (m *Model) write(work func() error) tea.Cmd {
 }
 func (m *Model) dialogKey(k string, msg tea.Msg) tea.Cmd {
 	d := m.modal
+	if d.actionInput != nil {
+		return m.actionInputKey(d, k, msg)
+	}
 	if d.wait {
+		return nil
+	}
+	if d.palette != nil && d.palette.key(m, k, msg) {
 		return nil
 	}
 	if d.editor != nil {
@@ -269,6 +278,10 @@ func wrapped(lines []string, w int) []string {
 }
 func (v *canvas) drawDialog() {
 	d := v.modal
+	if d.actionInput != nil {
+		v.drawActionInput(d)
+		return
+	}
 	if d.editor != nil {
 		v.mouseBounds(4, 2, v.w-4, v.H-4)
 		v.drawEditor()

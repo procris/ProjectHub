@@ -14,13 +14,14 @@ import (
 )
 
 type commandUI struct {
+	shortcuts    shortcutIndex
 	entries      []command.Entry
 	commandScope *command.TaskRef
 	job          *commandJob
 }
 
 func commandHelp() string {
-	return i18n.T("N New · E Edit · D Disable · O File · R Reload · H Runs · X Revoke")
+	return i18n.T("N New · E Edit · D Disable · O File · R Reload · H Runs · X Revoke") + " · " + i18n.T("K Set shortcut")
 }
 func (m *Model) commandTask(p *Project) *command.TaskRef {
 	if m.page == "6" {
@@ -36,6 +37,7 @@ func (m *Model) commandTask(p *Project) *command.TaskRef {
 func (m *Model) loadCommands(p *Project) {
 	if m.app.Commands != nil {
 		m.entries = m.app.Commands.List(p)
+		m.shortcuts = m.shortcutIndex(p, m.entries)
 	}
 }
 func entryText(e command.Entry) string {
@@ -50,7 +52,7 @@ func (v *canvas) commands(p *Project) {
 	size := max(2, v.H-19)
 	start := window(v.row, len(v.entries), size)
 	for i := start; i < min(start+size, len(v.entries)); i++ {
-		v.table(9+i-start, entryText(v.entries[i]), i)
+		v.table(9+i-start, v.shortcuts.row(v.entries[i]), i)
 	}
 	var lines []string
 	for _, s := range p.Commands {
@@ -68,56 +70,31 @@ func (v *canvas) commands(p *Project) {
 		e := v.entries[v.row]
 		v.status = e.Path + " · " + Safe(e.Description)
 	}
-	v.help = i18n.T("Enter Preview    Ctrl+P Search    Esc Back    ? Help")
+	if v.shortcuts.warning != "" {
+		v.status = v.shortcuts.warning
+	}
+	v.help = i18n.T("Enter Preview    Ctrl+P Search    Esc Back    ? Help") + "    " + i18n.T("F1 Shortcuts")
 }
 func (m *Model) palette(p *Project, task *command.TaskRef) {
 	entries := m.app.Commands.List(p)
 	entries = append(entries, command.Entry{Key: "5/relationships", Title: i18n.T("Relationships")})
-	query := ""
-	var visible []command.Entry
-	m.menu("", []string{""}, func(i int) tea.Cmd {
-		if i < len(visible) {
-			if visible[i].Key == "5/relationships" {
-				m.modal = nil
-				m.goPage(p, "5", 0)
-				return nil
-			}
-			m.preview(command.Request{Project: p.ID, Name: visible[i].Key, Task: task}, m.modal)
-		}
-		return nil
-	})
-	d := m.modal
-	update := func() {
-		d.title = i18n.T("Commands") + " · " + p.Title + " / " + query
-		visible = nil
-		d.lines = nil
-		d.idx = 0
-		for _, e := range entries {
-			if strings.Contains(strings.ToLower(e.Key+" "+e.Title+" "+e.Description), strings.ToLower(query)) {
-				visible = append(visible, e)
-				d.lines = append(d.lines, entryText(e))
-			}
-		}
-		if len(visible) == 0 {
-			d.lines = []string{i18n.T("No records")}
-		}
+	s := &commandPalette{project: p, task: task, entries: entries, index: m.shortcutIndex(p, entries), page: m.page, row: m.row}
+	m.menu("", []string{""}, func(i int) tea.Cmd { s.activate(m, i); return nil })
+	m.modal.palette = s
+	s.update(m.modal)
+}
+func (m *Model) commandHistory(p *Project) {
+	var lines []string
+	for _, v := range p.Commands {
+		lines = append(lines, v.Title+" · "+v.State+" · "+v.ID)
 	}
-	d.onKey = func(k string, msg tea.Msg) bool {
-		if k == "backspace" && query != "" {
-			r := []rune(query)
-			query = string(r[:len(r)-1])
-		} else if key, ok := msg.(tea.KeyPressMsg); ok && key.Text != "" {
-			query += Safe(key.Text)
-		} else {
-			return false
-		}
-		update()
-		return true
-	}
-	update()
+	m.menu(i18n.T("Recent commands"), lines, func(i int) tea.Cmd { m.showCommand(p.Commands[i].ID); return nil })
 }
 func (m *Model) commandKey(p *Project, k string) tea.Cmd {
 	switch k {
+	case "f1":
+		m.shortcutHelp(p, m.shortcuts)
+		return nil
 	case "n":
 		m.editCommand(p, command.Entry{})
 		return nil
@@ -127,17 +104,17 @@ func (m *Model) commandKey(p *Project, k string) tea.Cmd {
 	case "r":
 		return m.scan()
 	case "h":
-		var lines []string
-		for _, v := range p.Commands {
-			lines = append(lines, v.Title+" · "+v.State+" · "+v.ID)
-		}
-		m.menu(i18n.T("Recent commands"), lines, func(i int) tea.Cmd { m.showCommand(p.Commands[i].ID); return nil })
+		m.commandHistory(p)
 		return nil
 	}
 	if m.row >= len(m.entries) {
 		return nil
 	}
 	e := m.entries[m.row]
+	if k == "k" && e.Key != "" {
+		m.editShortcut(p, e)
+		return nil
+	}
 	if k == "enter" {
 		m.preview(command.Request{Project: p.ID, Name: e.Key, Task: m.commandScope}, nil)
 		return nil
@@ -159,6 +136,14 @@ func (m *Model) editCommand(p *Project, e command.Entry) {
 	m.commandBuilder(p, e)
 }
 func (m *Model) preview(q command.Request, parent *dialog) {
+	if p := m.C.Find(q.Project); p != nil && m.app.Commands != nil {
+		for _, e := range m.app.Commands.List(p) {
+			if e.Key == q.Name && e.Problem == "" && (e.Def.Executor == "internal" || e.Def.Executor == "prompt") {
+				m.interactivePreview(q, e, parent, "interactive", "")
+				return
+			}
+		}
+	}
 	plan, err := m.app.Commands.Plan(m.ctx, q)
 	if err != nil {
 		m.details(i18n.T("Preview"), err.Error())
@@ -260,7 +245,17 @@ func (m *Model) showCommand(id string) {
 				return nil
 			}}
 		}
-		if r.State != "succeeded" && r.State != "finished_local" {
+		if r.Plan.Has("internal") || r.Plan.Has("prompt") {
+			if r.State == "uncertain" {
+				m.modal.hint = i18n.T("Review outcome before starting another run")
+				if r.Plan.Has("internal") {
+					m.modal.hint = i18n.T("R Reconcile published task")
+					m.modal.actions = map[string]func() tea.Cmd{"r": func() tea.Cmd {
+						return m.write(func() error { _, err := m.app.Commands.ReconcileInteractive(id); return err })
+					}}
+				}
+			}
+		} else if r.State != "succeeded" && r.State != "finished_local" {
 			m.modal.hint = i18n.T("R Resume")
 			m.modal.actions = map[string]func() tea.Cmd{"r": func() tea.Cmd {
 				if !r.NeedsMessage() {

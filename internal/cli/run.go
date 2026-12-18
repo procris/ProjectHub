@@ -17,7 +17,7 @@ import (
 )
 
 func help() string {
-	return "ProjectHub v0.7.0 · phub [--home DIR] [" + i18n.T("command") + "]\n" +
+	return "ProjectHub v0.8.0 · phub [--home DIR] [" + i18n.T("command") + "]\n" +
 		i18n.T("No command: interactive workspace. PHUB_HOME or ~/.projecthub.") +
 		"\ninit   " + i18n.T("Create workspace") + "\ndoctor " + i18n.T("Diagnostics") + `
 idea [--project ID] TITLE
@@ -234,7 +234,7 @@ func RunInput(ctx context.Context, args []string, in io.Reader, terminal bool, o
 			var streams []any
 			for _, r := range p.Streams {
 				if r.Release.Enabled {
-					streams = append(streams, map[string]any{"stream": r.Stream(p.ID), "state": r.State, "tip": r.Tip, "released_sha": r.Last.SHA, "commits": r.Count, "files": r.Files})
+					streams = append(streams, map[string]any{"stream": r.Stream(p.ID), "state": r.State, "tip": r.Tip, "released_sha": r.Last.SHA, "released_version": r.Last.Version, "released_at": r.Last.Released, "release_id": r.Last.ID, "problem": r.Problem, "commits": r.Count, "files": r.Files})
 				}
 			}
 			projects = append(projects, map[string]any{"id": p.ID, "title": p.Title, "reasons": p.Reasons, "repositories": repos, "streams": streams, "campaigns": p.Campaigns, "relationships": p.Uses})

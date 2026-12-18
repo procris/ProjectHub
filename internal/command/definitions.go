@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/procris/ProjectHub/internal/actions"
 	. "github.com/procris/ProjectHub/internal/domain"
 	"github.com/procris/ProjectHub/internal/i18n"
 	"github.com/procris/ProjectHub/internal/storage/markdown"
@@ -67,6 +68,9 @@ type Definition struct {
 	Steps                                         []Step
 	Disabled                                      bool
 	Metadata                                      map[string]any
+	Action                                        string            `yaml:"action,omitempty" json:",omitempty"`
+	Terminal                                      string            `yaml:"terminal,omitempty" json:",omitempty"`
+	Arguments                                     map[string]string `yaml:"arguments,omitempty" json:",omitempty"`
 }
 type Entry struct {
 	Key         string     `json:"command_id"`
@@ -82,7 +86,6 @@ type Entry struct {
 
 var variable = regexp.MustCompile(`\$\{([^{}]*)\}`)
 var envName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
-var variables = []string{"project.id", "project.title", "repo.id", "repo.path", "task.id", "version.current", "version.next", "release.campaign_id", "release.item_id", "release.attempt_id", "release.component_id", "release.target", "release.criterion", "release.expected_sha"}
 
 func validProgram(p Program) bool {
 	if p.Program == "" || strings.Contains(p.Program, "${") || Safe(p.Program) != p.Program {
@@ -93,7 +96,7 @@ func validProgram(p Program) bool {
 			return false
 		}
 		for _, m := range variable.FindAllStringSubmatch(arg, -1) {
-			if !slices.Contains(variables, m[1]) {
+			if ph, ok := placeholder(m[1]); !ok || !ph.Process {
 				return false
 			}
 		}
@@ -155,6 +158,22 @@ func decode(e *Entry) string {
 	if d.Disabled {
 		return "DISABLED"
 	}
+	// Check presence too: zero values and empty collections still belong to
+	// their declared executor. YAML also coerces non-string scalars to strings.
+	var fields map[string]any
+	// SplitDocument removes the newline before "---". Restore it for YAML
+	// block chomping in arguments without changing legacy decoded values.
+	if yaml.Unmarshal([]byte(head+"\n"), &fields) != nil {
+		return "INVALID_FIELDS"
+	}
+	if d.Executor == "prompt" || d.Executor == "internal" {
+		return e.Def.validateTemplate(fields, body)
+	}
+	for _, key := range []string{"action", "terminal", "arguments"} {
+		if _, ok := fields[key]; ok {
+			return "INVALID_FIELDS"
+		}
+	}
 	if d.Executor == "process" {
 		if d.Timeout < 1 || d.Timeout > 86400 || !d.validCwd() || len(d.Steps) > 0 || d.Select != "" || d.OnError != "" {
 			return "INVALID_PROCESS"
@@ -196,6 +215,64 @@ func decode(e *Entry) string {
 	}
 	return ""
 }
+
+func (d *Definition) validateTemplate(fields map[string]any, body string) string {
+	for key := range fields {
+		switch key {
+		case "schema", "kind", "id", "title", "scope", "executor", "disabled", "metadata":
+		case "cwd", "cwd_path", "terminal":
+			if d.Executor != "prompt" {
+				return "INVALID_FIELDS"
+			}
+		case "action", "arguments":
+			if d.Executor != "internal" {
+				return "INVALID_FIELDS"
+			}
+		default:
+			return "INVALID_FIELDS"
+		}
+	}
+	if d.Executor == "prompt" {
+		if !d.validCwd() || d.Terminal != "separate" || strings.TrimSpace(body) == "" {
+			return "INVALID_PROMPT"
+		}
+		if _, err := render(body, nil, true); err != nil {
+			return err.Error()
+		}
+		return ""
+	}
+	a, ok := actions.Lookup(d.Action)
+	if !ok || !a.Saved || (d.Action != a.ID && d.Action != a.Phrase) {
+		return "INVALID_ACTION"
+	}
+	if raw, present := fields["arguments"]; present {
+		args, ok := raw.(map[string]any)
+		if !ok {
+			return "INVALID_ARGUMENTS"
+		}
+		d.Arguments = make(map[string]string, len(args))
+		for name, v := range args {
+			value, ok := v.(string)
+			if !ok {
+				return "INVALID_ARGUMENTS"
+			}
+			d.Arguments[name] = value
+		}
+	}
+	if actions.Validate(a, d.Arguments, false) != nil {
+		return "INVALID_ARGUMENTS"
+	}
+	if (a.Phrase == "create task" || a.Phrase == "create workspace-task") && strings.TrimSpace(d.Arguments["title"]) == "" {
+		return "Title is required"
+	}
+	for _, text := range d.Arguments {
+		if _, err := render(text, nil, true); err != nil {
+			return err.Error()
+		}
+	}
+	return ""
+}
+
 func identity(project, repo, id, scope string) (string, string, error) {
 	if !ID(project) || !ID(id) {
 		return "", "", errors.New("INVALID_ID")

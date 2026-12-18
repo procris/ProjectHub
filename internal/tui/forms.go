@@ -274,26 +274,43 @@ func (m *Model) statusDialog(p *Project, t Task) {
 	m.modal.idx = max(0, slices.Index(keys, t.Status))
 }
 func (m *Model) release(p *Project, r Repo) {
-	roots := m.C.Machine.Roots
+	session := &releaseSession{Model: m, project: p, repo: r}
+	doc := markdown.Fresh("release")
 	m.form(i18n.T("Release · ")+r.Title+" · "+r.Release.Criterion, []string{i18n.T("Target"), i18n.T("Version / build"), i18n.T("Released SHA · Ctrl+G for branch tip"), i18n.T("Release time RFC3339"), i18n.T("HTTP(S) link"), "*" + i18n.T("Comment")}, []string{r.Release.Target, "", "", m.stamp().Format(time.RFC3339), "", ""}, func(s []string) tea.Cmd {
 		at, e := time.Parse(time.RFC3339, s[3])
 		if e != nil {
 			return m.bad(e)
 		}
-		ev := Event{Doc: markdown.Fresh("release"), Repo: r.ID, Project: p.ID, Target: s[0], Version: s[1], SHA: s[2], Released: at.UTC(), Recorded: m.stamp(), Criterion: r.Release.Criterion, Source: "manual", Evidence: s[4]}
+		r := session.repo
+		ev := Event{Doc: doc, Repo: r.ID, Project: p.ID, Target: s[0], Version: s[1], SHA: s[2], Released: at.UTC(), Recorded: m.stamp(), Criterion: r.Release.Criterion, Source: "manual", Evidence: s[4]}
 		ev.Component = r.Component.ID
 		ev.Body = s[5]
 		var cm Commit
-		confirm := func() tea.Cmd {
-			m.confirm(i18n.T("Confirm release"), f(i18n.T("%s · %s · %s · %s\n%s\n%s · %s · %s\nLocal changes outside this commit: %d\nReleased: %s\nI confirm this exact commit was released to %s\nRecording this release does not deploy anything"), r.Title, ev.Target, ev.Criterion, ev.Version, ev.SHA, cm.Title, cm.At.In(m.now.Location()).Format(time.RFC3339), r.Local(), r.Dirty, ev.Released.Format(time.RFC3339), ev.Target), func() tea.Cmd { return m.record(p, ev, roots) })
+		return session.refresh(func(p *Project, roots map[string]string) error {
+			var err error
+			ev, cm, err = application.Prepare(m.ctx, p, roots, ev)
+			return err
+		}, func() tea.Cmd {
+			r := session.repo
+			p, roots := session.project, m.C.Machine.Roots
+			m.confirm(i18n.T("Confirm release"), f(i18n.T("%s · %s · %s · %s\n%s\n%s · %s · %s\nLocal changes outside this commit: %d\nReleased: %s\nI confirm this exact commit was released to %s\nRecording this release does not deploy anything"), r.Title, ev.Target, ev.Criterion, ev.Version, ev.SHA, cm.Title, cm.At.In(m.now.Location()).Format(time.RFC3339), r.Local(), r.Dirty, ev.Released.Format(time.RFC3339), ev.Target)+"\n"+r.ID+" · "+ev.Component+" · "+r.Ref+"\n"+f("%q → %q", r.Path, r.Dir), func() tea.Cmd { return m.record(p, ev, roots) })
 			return nil
-		}
-		return m.async(func() error { var err error; ev, cm, err = application.Prepare(m.ctx, p, roots, ev); return err }, confirm)
+		})
 	})
 	d := m.modal
 	d.review = true
-	d.hint = i18n.T("Ctrl+G Use tip of ") + fit(r.Local(), 20) + i18n.T(" · Ctrl+S Review")
-	d.actions["ctrl+g"] = func() tea.Cmd { d.fields[2].input.SetValue(r.Tip); d.focus(2); return nil }
+	session.draft = d
+	session.describeDraft()
+	d.actions["ctrl+g"] = func() tea.Cmd {
+		if !SHA(session.repo.Tip) {
+			return m.bad(errors.New(i18n.T("Branch tip unavailable · Ctrl+D Diagnose")))
+		}
+		d.fields[2].input.SetValue(session.repo.Tip)
+		d.focus(2)
+		return nil
+	}
+	d.actions["ctrl+d"] = func() tea.Cmd { session.diagnose(); return nil }
+	d.actions["ctrl+r"] = func() tea.Cmd { return session.refresh(nil, session.selectStream) }
 }
 func (m *Model) record(p *Project, ev Event, roots map[string]string) tea.Cmd {
 	return m.write(func() error { _, e := m.app.Record(m.ctx, p, roots, ev); return e })

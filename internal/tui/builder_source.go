@@ -16,10 +16,10 @@ import (
 )
 
 type commandDraft struct {
-	def, baseline command.Definition
-	raw, repo     string
-	original      command.Entry
-	editor        sourceEditor
+	def, baseline   command.Definition
+	raw, repo, body string
+	original        command.Entry
+	editor          sourceEditor
 }
 
 var commandSeparators = regexp.MustCompile(`[^a-z0-9]+`)
@@ -97,6 +97,26 @@ func (b *commandDraft) parse(raw, repo string) (command.Definition, error) {
 		if code == "INVALID_PROGRAM" && d.Program.Program != "" {
 			field = "args"
 		}
+		switch code {
+		case "INVALID_ACTION":
+			field = "action"
+		case "INVALID_ARGUMENTS":
+			field = "arguments"
+		case "INVALID_PROMPT":
+			if strings.TrimSpace(command.Body(raw)) == "" {
+				return d, fmt.Errorf("%s: %s", i18n.T("Prompt"), i18n.T("Prompt is required"))
+			}
+			field = "cwd"
+			if d.Terminal != "separate" {
+				field = "terminal"
+			}
+		}
+		if strings.Contains(code, "PLACEHOLDER") || code == "INVALID_TEMPLATE" {
+			if d.Executor == "prompt" {
+				return d, fmt.Errorf("%s: %s", i18n.T("Prompt"), code)
+			}
+			field = "arguments"
+		}
 		if field == "" {
 			field = "executor"
 		}
@@ -118,12 +138,24 @@ func commandFields(d command.Definition) ([]*yaml.Node, error) {
 			if d.Executor != "workflow" {
 				continue
 			}
-		case "cwd", "program", "args", "timeout_seconds", "env_allow":
-			if d.Executor == "workflow" {
+		case "cwd", "cwd_path":
+			if d.Executor != "process" && d.Executor != "prompt" {
+				continue
+			}
+		case "terminal":
+			if d.Executor != "prompt" {
+				continue
+			}
+		case "action", "arguments":
+			if d.Executor != "internal" || k == "arguments" && len(d.Arguments) == 0 {
+				continue
+			}
+		case "program", "args", "timeout_seconds", "env_allow":
+			if d.Executor != "process" {
 				continue
 			}
 		case "platforms":
-			if len(d.Platforms) == 0 {
+			if d.Executor != "process" || len(d.Platforms) == 0 {
 				continue
 			}
 		case "disabled":
@@ -149,24 +181,45 @@ func commandValue(fields []*yaml.Node, key string) *yaml.Node {
 	return nil
 }
 
+func mergeArguments(old, next *yaml.Node) {
+	if old.Kind != yaml.MappingNode || next.Kind != yaml.MappingNode {
+		return
+	}
+	var kept []*yaml.Node
+	for i := 0; i < len(old.Content); i += 2 {
+		key, value := old.Content[i], old.Content[i+1]
+		if replacement := commandValue(next.Content, key.Value); replacement != nil {
+			if replacement.Value != value.Value {
+				replacement.HeadComment, replacement.LineComment, replacement.FootComment = value.HeadComment, value.LineComment, value.FootComment
+				value = replacement
+			}
+			kept = append(kept, key, value)
+		}
+	}
+	for i := 0; i < len(next.Content); i += 2 {
+		if commandValue(old.Content, next.Content[i].Value) == nil {
+			kept = append(kept, next.Content[i:i+2]...)
+		}
+	}
+	next.Content = kept
+}
+
 // Reuse untouched YAML nodes (including comments and scalar styles), and
 // append the original body byte-for-byte, even if it has mixed line endings.
 func (b *commandDraft) source(d command.Definition) (string, error) {
 	if b.raw != "" && reflect.DeepEqual(d, b.baseline) {
-		return b.raw, nil
+		return strings.TrimSuffix(b.raw, command.Body(b.raw)) + b.body, nil
 	}
 	fields, err := commandFields(d)
 	if err != nil {
 		return "", err
 	}
 	root := &yaml.Node{Kind: yaml.MappingNode}
-	body := ""
 	if b.raw != "" {
-		head, prose, err := markdown.SplitDocument([]byte(b.raw))
+		head, _, err := markdown.SplitDocument([]byte(b.raw))
 		if err != nil {
 			return "", err
 		}
-		body = prose
 		var doc yaml.Node
 		if err := yaml.Unmarshal([]byte(head), &doc); err != nil {
 			return "", err
@@ -184,6 +237,9 @@ func (b *commandDraft) source(d command.Definition) (string, error) {
 				continue
 			}
 			if next != nil && !reflect.DeepEqual(next, prev) {
+				if key.Value == "arguments" {
+					mergeArguments(old, next)
+				}
 				next.HeadComment, next.LineComment, next.FootComment = old.HeadComment, old.LineComment, old.FootComment
 				old = next
 			}
@@ -200,7 +256,7 @@ func (b *commandDraft) source(d command.Definition) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return strings.ReplaceAll("---\n"+string(out)+"---\n", "\n", sourceNL(b.raw)) + body, nil
+	return strings.ReplaceAll("---\n"+string(out)+"---\n", "\n", sourceNL(b.raw)) + b.body, nil
 }
 
 func (b *commandDraft) definition(s []string) (command.Definition, error) {
@@ -209,15 +265,17 @@ func (b *commandDraft) definition(s []string) (command.Definition, error) {
 	if d.ID == "" && b.original.Key == "" {
 		d.ID = commandID(d.Title)
 	}
-	if d.Executor == "workflow" {
+	switch d.Executor {
+	case "workflow":
 		d.Select, d.OnError = s[cmdSelect], s[cmdError]
-		d.Program = command.Program{}
-		d.Cwd, d.CwdPath, d.Timeout, d.Env, d.Platforms = "", "", 0, nil, nil
-	} else {
-		d.Select, d.OnError, d.Steps = "", "", nil
+	case "prompt", "process":
 		d.Cwd, d.CwdPath = s[cmdCwd], ""
 		if d.Cwd == "custom" {
 			d.CwdPath = s[cmdPath]
+		}
+		if d.Executor == "prompt" {
+			d.Terminal = s[cmdTerminal]
+			break
 		}
 		d.Program.Program = s[cmdProgram]
 		if d.Program.Program == "custom" {

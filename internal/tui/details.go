@@ -41,6 +41,9 @@ func (m *Model) open(addr string) tea.Cmd {
 func (m *Model) repoDetail(p *Project, r Repo) {
 	lines := []string{gitStatus(r), worktreeStatus(r), releaseStatus(r)}
 	if r.Problem != "" {
+		if r.Release.Enabled {
+			lines = append(lines, state(r))
+		}
 		lines = append(lines, r.Problem)
 	}
 	tip := r.Prefix(r.Tip)
@@ -59,7 +62,7 @@ func (m *Model) repoDetail(p *Project, r Repo) {
 		lines = append(lines, i18n.T("Current HEAD differs from local ")+r.Local()+i18n.T(". Only the tracked branch is compared for releases."))
 	}
 	if !r.Last.Released.IsZero() {
-		lines = append(lines, i18n.T("Release ")+r.Last.Version+i18n.T(" on ")+r.Last.Released.Local().Format(time.RFC3339))
+		lines = append(lines, releaseFact(r), r.Last.SHA)
 	}
 	if len(r.Components) > 0 {
 		lines = append(lines, r.Component.ID+" + "+strings.Join(r.Component.Include, ", ")+" − "+strings.Join(r.Component.Exclude, ", "))
@@ -78,8 +81,8 @@ func (m *Model) repoDetail(p *Project, r Repo) {
 		lines = append(lines, r.Prefix(c.SHA)+" "+c.Title)
 	}
 	m.details(r.Title, lines...)
-	m.modal.hint = i18n.T("O Folder · E Edit · D Unlink · L All commits")
-	m.modal.actions = map[string]func() tea.Cmd{"o": func() tea.Cmd { return m.open(r.Dir) }, "e": func() tea.Cmd { m.editRepo(p, p.Repo(r.ID)); return nil }, "d": func() tea.Cmd { m.unlink(p, 1, r.ID); return nil }, "l": func() tea.Cmd {
+	m.modal.hint = i18n.T("Ctrl+D Diagnose · O Folder · E Edit · D Unlink · L All commits")
+	m.modal.actions = map[string]func() tea.Cmd{"o": func() tea.Cmd { return m.open(r.Dir) }, "e": func() tea.Cmd { m.editRepo(p, p.Repo(r.ID)); return nil }, "d": func() tea.Cmd { m.unlink(p, 1, r.ID); return nil }, "ctrl+d": func() tea.Cmd { m.diagnoseRepo(p, r); return nil }, "l": func() tea.Cmd {
 		var log []Commit
 		return m.async(func() error {
 			var e error
@@ -142,7 +145,7 @@ func (m *Model) taskDetail(p *Project, t Task) {
 	}
 }
 func (m *Model) helpDialog() {
-	lines := []string{"ProjectHub 0.7.0 · " + m.app.Home + i18n.T(" · machine ") + m.app.Machine, i18n.T("! Attention · T Theme · Esc Back · Ctrl+R Refresh"), i18n.T("↑↓ Select · Home/End · PgUp/PgDn · Enter Open"), i18n.T("Ctrl+P / : Commands"), i18n.T("Ctrl+Y Copy · Ctrl+N Native selection")}
+	lines := []string{"ProjectHub 0.8.0 · " + m.app.Home + i18n.T(" · machine ") + m.app.Machine, i18n.T("! Attention · T Theme · Esc Back · Ctrl+R Refresh"), i18n.T("↑↓ Select · Home/End · PgUp/PgDn · Enter Open"), i18n.T("Ctrl+P / : Commands"), i18n.T("Ctrl+Y Copy · Ctrl+N Native selection"), i18n.T("Ctrl+E Catalog actions · ? All commands · Tab Complete"), i18n.T("6 → K Set shortcut · Ctrl+P → F1 Shortcut help")}
 	if m.project == "" {
 		lines = append(lines, i18n.T("Shift+W Workspace tasks · V Select projects · X Batches"), i18n.T("X Actions · w Why matched? · U Resume project"), i18n.T("F Stack and text filters · J New from projects"))
 	}

@@ -14,6 +14,15 @@ func inspectStreams(ctx context.Context, p *Project, r Repo) []Repo {
 	cache := map[string]Scan{}
 	for i, v := range streams {
 		last, conflict := p.Latest(v)
+		if r.Problem != "" {
+			if conflict {
+				v.Problem += " · CONFLICTING_RELEASES"
+				last = Event{}
+			}
+			v.Last = last
+			streams[i] = v
+			continue
+		}
 		scan, ok := cache[last.SHA]
 		if !ok || conflict {
 			scan = gitcli.Inspect(ctx, v, last, conflict || p.Invalid)

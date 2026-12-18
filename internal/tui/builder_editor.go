@@ -10,6 +10,9 @@ import (
 )
 
 type sourceEditor struct {
+	context               builderContext
+	prompt                bool
+	nl                    string
 	source, original, err string
 	pos, top              int // byte offset at a grapheme boundary, first visual row
 	apply                 func(string) error
@@ -73,8 +76,13 @@ func (v *canvas) drawEditor() {
 	for i, r := range rows[e.top:min(len(rows), e.top+h)] {
 		body[i+1] = e.source[r.start:r.end]
 	}
-	body[h+1] = i18n.T("Ctrl+S Apply to draft · Esc Back · PgUp/PgDn Scroll")
-	v.frame(0, 1, v.w, f("Markdown · %d/%d", y+1, len(rows)), body, accent)
+	body[h+1] = insertHint() + " · " + i18n.T("Ctrl+S Apply to draft · Esc Back")
+	title := "Markdown"
+	if e.prompt {
+		title = i18n.T("Prompt")
+	}
+	v.frame(0, 1, v.w, f("%s · %d/%d", title, y+1, len(rows)), body, accent)
+	v.action(h+3, "F2 "+i18n.T("Insert placeholder"), "f2")
 	v.paint(2, 2, v.w-4, failure, background, true)
 	v.cursor = tea.NewCursor(4+x, 2+y-e.top)
 }
@@ -86,12 +94,29 @@ func (m *Model) editorKey(k string, msg tea.Msg) tea.Cmd {
 	d := m.modal
 	e := d.editor
 	switch k {
+	case "ctrl+space", "f2":
+		e.layout(m.W-8, m.H-4)
+		process, ok := e.templateField()
+		if !ok || e.context == nil {
+			e.err = i18n.T("Select a text argument or prompt body")
+			return nil
+		}
+		m.pickPlaceholder(e.context(), process, func(token string) {
+			e.source = e.source[:e.pos] + token + e.source[e.pos:]
+			e.pos += len(token)
+			e.err = ""
+		})
+		return nil
 	case "esc":
 		closeEditor := func() tea.Cmd { m.modal = d; d.editor = nil; return nil }
 		if e.source == e.original {
 			return closeEditor()
 		}
-		m.confirm(i18n.T("Discard Markdown changes?"), i18n.T("Unsaved changes will be lost"), closeEditor)
+		title := i18n.T("Discard Markdown changes?")
+		if e.prompt {
+			title = i18n.T("Discard prompt changes?")
+		}
+		m.confirm(title, i18n.T("Unsaved changes will be lost"), closeEditor)
 		return nil
 	case "ctrl+s":
 		if err := e.apply(e.source); err != nil {
@@ -111,6 +136,10 @@ func (m *Model) editorKey(k string, msg tea.Msg) tea.Cmd {
 	rows, x, y := e.layout(m.W-8, h)
 	left, right := e.pos, e.pos
 	insert := ""
+	nl := sourceNL(e.source)
+	if e.prompt {
+		nl = e.nl
+	}
 	switch k {
 	case "home":
 		e.pos = rows[y].start
@@ -150,14 +179,14 @@ func (m *Model) editorKey(k string, msg tea.Msg) tea.Cmd {
 			return nil
 		}
 	case "enter":
-		insert = sourceNL(e.source)
+		insert = nl
 	case "tab":
 		insert = "  "
 	default:
 		switch t := msg.(type) {
 		case tea.PasteMsg:
 			text := strings.ReplaceAll(strings.ReplaceAll(t.Content, "\r\n", "\n"), "\r", "\n")
-			insert = strings.ReplaceAll(text, "\n", sourceNL(e.source))
+			insert = strings.ReplaceAll(text, "\n", nl)
 		case tea.KeyPressMsg:
 			insert = t.Text
 		}

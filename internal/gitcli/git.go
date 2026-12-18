@@ -188,6 +188,16 @@ func Resolve(ctx context.Context, dir, sha string) (Commit, error) {
 	}
 	return a[0], nil
 }
+func BranchTip(ctx context.Context, dir, ref string) (string, error) {
+	if !Ref(ref) {
+		return "", errors.New(i18n.T("Invalid local branch"))
+	}
+	tip, err := (client{ctx: ctx, dir: dir}).run("rev-parse", "--verify", ref+"^{commit}")
+	if err != nil || !SHA(tip) {
+		return "", fmt.Errorf(i18n.T("Local branch %s is missing: %v"), ref, err)
+	}
+	return tip, nil
+}
 func Inspect(ctx context.Context, r Repo, last Event, conflict bool) Scan {
 	s := Scan{Dir: r.Dir, Last: last}
 	g := client{ctx: ctx, dir: r.Dir}
