@@ -6,6 +6,7 @@ import (
 	"example.com/projecthub/internal/application"
 	. "example.com/projecthub/internal/domain"
 	"example.com/projecthub/internal/gitcli"
+	"example.com/projecthub/internal/i18n"
 	"example.com/projecthub/internal/platform"
 	"slices"
 	"strings"
@@ -16,7 +17,10 @@ type snapshot struct {
 	gen int
 	c   Catalog
 }
-type tick time.Time
+type tick struct {
+	at time.Time
+	id int
+}
 type clearNotice int
 type result struct {
 	err   error
@@ -30,12 +34,20 @@ func Run(app application.App) error {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	m := &Model{ctx: ctx, app: app, now: time.Now()}
+	m.applyAppearance()
 	_, e := tea.NewProgram(m, tea.WithContext(ctx)).Run()
 	return e
 }
-func timer() tea.Cmd { return tea.Tick(time.Minute, func(t time.Time) tea.Msg { return tick(t) }) }
+func (m *Model) timer() tea.Cmd {
+	m.timerID++
+	id, seconds := m.timerID, m.app.Config.RefreshSeconds
+	if seconds == 0 {
+		return nil
+	}
+	return tea.Tick(time.Duration(seconds)*time.Second, func(t time.Time) tea.Msg { return tick{t, id} })
+}
 func (m *Model) Init() tea.Cmd {
-	return tea.Batch(m.scan(), timer())
+	return tea.Batch(m.scan(), m.timer(), reminderTick())
 }
 func (m *Model) scan() tea.Cmd {
 	if m.busy {
@@ -99,12 +111,12 @@ func (m *Model) ids() []string {
 			a = append(a, r.ID)
 		}
 	case "3":
-		for _, t := range p.Filter(m.taskFilter) {
+		for _, t := range m.taskRows(p) {
 			a = append(a, t.ID)
 		}
 	case "7":
 		for _, e := range feed(p, m.source) {
-			a = append(a, e.id+e.detail)
+			a = append(a, e.source+"/"+e.id+"/"+e.at.UTC().Format(time.RFC3339Nano)+"/"+e.detail)
 		}
 	}
 	return a
@@ -117,6 +129,11 @@ func (m *Model) remember() {
 	}
 }
 func (m *Model) restore() {
+	if p := m.C.Find(m.project); m.page == "3" && p != nil && m.board {
+		if t := p.Task(m.selected); t != nil && m.inBoard(t.Status) {
+			m.column = slices.Index(Columns, t.Status)
+		}
+	}
 	if m.project != "" && m.C.Find(m.project) == nil {
 		m.home()
 	}
@@ -150,6 +167,9 @@ func (m *Model) goPage(p *Project, page string, row int) {
 	m.row = max(0, row)
 	m.source = 0
 	m.taskFilter = ""
+	m.board = m.boards[p.ID]
+	m.column = 1
+	m.boardFilter = "all"
 	m.block = 0
 	m.selected = ""
 	m.restore()
@@ -164,6 +184,9 @@ func reasons(c Catalog) []Reason {
 	return a
 }
 func reasonKey(r Reason) string {
+	if r.Task != "" {
+		return r.Project + "/" + r.Task
+	}
 	return f("%s/%s/%s/%s/%v/%v/%v", r.Code, r.Project, r.Repo, r.Resource, r.Facts["target"], r.Facts["tip"], r.Facts["released"])
 }
 func (m *Model) accept(s snapshot) tea.Cmd {
@@ -182,35 +205,69 @@ func (m *Model) accept(s snapshot) tea.Cmd {
 	m.remember()
 	old := m.C
 	m.C = s.c
-	m.now = time.Now()
+	if m.focusTask != "" {
+		if m.page == "3" {
+			m.selected = m.focusTask
+		}
+		m.focusTask = ""
+	}
+	alarm := m.checkReminders(time.Now())
+	if id := m.destination.Project; id != "" {
+		if p := m.C.Find(id); p != nil {
+			if m.destination.Task == "" {
+				m.goPage(p, "1", 0)
+			} else {
+				m.goPage(p, "3", 0)
+				m.taskFilter = "all"
+				m.selected = m.destination.Task
+			}
+		}
+		m.destination.Project = ""
+	}
 	for _, p := range m.C.Projects {
 		if before := old.Find(p.ID); before != nil {
 			for i := range p.Repos {
 				r := &p.Repos[i]
 				if prev := before.Repo(r.ID); r.Problem != "" && prev != nil && prev.Tip != "" && prev.Ref == r.Ref && prev.Path == r.Path {
-					r.Problem += " · устарело: " + Short(prev.Tip)
+					r.Problem += i18n.T(" · stale: ") + Short(prev.Tip)
 				}
 			}
 		}
 	}
 	m.restore()
+	if m.completed != nil {
+		r := *m.completed
+		m.completed = nil
+		m.showRun(m.C.Find(r.Project), r, true)
+		return nil
+	}
+	if m.page == "3" && m.selected != "" && !slices.Contains(m.ids(), m.selected) {
+		m.remember()
+		return m.notify(i18n.T("Task outside current filter"))
+	}
 	if m.C.Missing {
-		m.confirm("Создать каталог?", m.app.Home, func() tea.Cmd { return m.write(m.app.Init) })
+		m.confirm(i18n.T("Create workspace?"), m.app.Home, func() tea.Cmd { return m.write(m.app.Init) })
 		m.modal.kind = "init"
 		return nil
 	}
+	if alarm != nil {
+		return alarm
+	}
+	if len(m.app.ConfigProblems) > 0 {
+		return m.notify(i18n.T("S Diagnostics · ") + m.app.ConfigProblems[0])
+	}
 	if len(m.C.Diagnostics) > 0 {
-		return m.notify("S Диагностика · " + m.C.Diagnostics[0])
+		return m.notify(i18n.T("S Diagnostics · ") + m.C.Diagnostics[0])
 	}
 	if old.Checked.IsZero() {
-		return m.notify(f("Проверено проектов: %d · причин: %d", len(m.C.Projects), len(reasons(m.C))))
+		return m.notify(f(i18n.T("Projects checked: %d · issues: %d"), len(m.C.Projects), len(reasons(m.C))))
 	}
 	seen := map[string]bool{}
 	for _, r := range reasons(old) {
 		seen[reasonKey(r)] = true
 	}
 	for _, r := range reasons(m.C) {
-		if !seen[reasonKey(r)] {
+		if r.Task == "" && !seen[reasonKey(r)] {
 			return m.notify(r.Message)
 		}
 	}
@@ -219,15 +276,22 @@ func (m *Model) accept(s snapshot) tea.Cmd {
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	var cmd tea.Cmd
 	switch k := msg.(type) {
+	case processExit:
+		return m, m.finishProcess(k)
 	case tea.WindowSizeMsg:
 		m.W, m.H = k.Width, k.Height
 		m.remember()
 		m.restore()
 	case snapshot:
 		cmd = m.accept(k)
+	case minute:
+		cmd = tea.Batch(reminderTick(), m.checkReminders(time.Now()))
 	case tick:
-		m.now = time.Time(k)
-		cmd = timer()
+		if k.id != m.timerID {
+			return m, nil
+		}
+		m.now = k.at
+		cmd = m.timer()
 		if !m.busy {
 			cmd = tea.Batch(cmd, m.scan())
 		}
@@ -245,6 +309,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					m.modal = m.modal.prev
 				}
 				m.modal.err = Safe(k.err.Error())
+				if m.page == "3" {
+					cmd = m.scan()
+				}
 			} else {
 				cmd = m.notify(k.err.Error())
 			}
@@ -331,6 +398,12 @@ func (m *Model) mouse(x, y int) tea.Cmd {
 	return nil
 }
 func (m *Model) input(k string, msg tea.Msg) tea.Cmd {
+	if m.cancelRun != nil {
+		if k == "esc" || k == "ctrl+c" {
+			m.cancelRun()
+		}
+		return nil
+	}
 	if m.modal != nil {
 		return m.dialogKey(k, msg)
 	}
@@ -342,7 +415,19 @@ func (m *Model) input(k string, msg tea.Msg) tea.Cmd {
 	}
 	m.notice = ""
 	p := m.C.Find(m.project)
+	if k == "i" && (p == nil || m.page == "1") {
+		m.inbox("")
+		return nil
+	}
 	switch k {
+	case "4":
+		if p != nil && m.page != "4" {
+			m.handoff(p, nil)
+		}
+		return nil
+	case "s":
+		m.settings()
+		return nil
 	case "t":
 		m.theme = (m.theme + 1) % 3
 		return nil
@@ -378,6 +463,9 @@ func (m *Model) input(k string, msg tea.Msg) tea.Cmd {
 		}
 		return nil
 	}
+	if p != nil && m.page == "4" {
+		return m.agentKey(p, k)
+	}
 	if p != nil && m.page == "1" && (k == "tab" || k == "shift+tab") {
 		low := 0
 		if len(p.Reasons) == 0 {
@@ -391,12 +479,54 @@ func (m *Model) input(k string, msg tea.Msg) tea.Cmd {
 		m.row = 0
 		return nil
 	}
+	if m.page == "3" && p != nil {
+		if k == "k" {
+			m.remember()
+			m.board = !m.board
+			if m.boards == nil {
+				m.boards = map[string]bool{}
+			}
+			m.boards[p.ID] = m.board
+			if m.boardFilter == "" {
+				m.boardFilter = "all"
+			}
+			if !m.board && m.taskFilter == "" && m.selected != "" && !slices.Contains(m.ids(), m.selected) {
+				m.taskFilter = "all"
+			}
+			m.restore()
+			return nil
+		}
+		if m.board && (k == "left" || k == "right" || k == "shift+left" || k == "shift+right") {
+			step := 1
+			if strings.HasSuffix(k, "left") {
+				step = -1
+			}
+			next := m.column + step
+			if strings.HasPrefix(k, "shift+") {
+				if a := m.taskRows(p); m.row < len(a) && next >= 0 && next < len(Columns) {
+					t := a[m.row]
+					t.Status = Columns[next]
+					t.Updated = m.stamp()
+					m.details(i18n.T("Status"), t.Title)
+					return m.writeTask(t, 0)
+				}
+				return nil
+			}
+			if next >= 0 && next < len(Columns) && m.inBoard(Columns[next]) {
+				m.column = next
+				m.row = 0
+				m.remember()
+			}
+			return nil
+		}
+	}
 	if m.page == "7" && (k == "left" || k == "right") {
 		d := 1
 		if k == "left" {
 			d = -1
 		}
-		m.source = (m.source + d + 4) % 4
+		n := len(sources())
+		m.source = (m.source + d + n) % n
 		m.row = 0
 		return nil
 	}
@@ -455,8 +585,6 @@ func (m *Model) catalogKey(k string) tea.Cmd {
 		return m.scan()
 	case "/":
 		m.search()
-	case "s":
-		m.settings()
 	case "f":
 		m.filterDialog(false)
 	case "n":
@@ -544,9 +672,11 @@ func (m *Model) projectKey(p *Project, k string) tea.Cmd {
 			m.editTask(p, nil)
 		} else if k == "f" {
 			m.filterDialog(true)
-		} else if a := p.Filter(m.taskFilter); m.row < len(a) {
+		} else if a := m.taskRows(p); m.row < len(a) {
 			t := a[m.row]
 			switch k {
+			case "a":
+				m.handoff(p, &t)
 			case "enter":
 				m.taskDetail(p, t)
 			case "e":
@@ -556,6 +686,9 @@ func (m *Model) projectKey(p *Project, k string) tea.Cmd {
 			}
 		}
 	case "7":
+		if k == "n" && m.source == 4 {
+			m.newDecision(p, "", "")
+		}
 		if k == "enter" {
 			m.event(p)
 		}
@@ -569,6 +702,15 @@ func (m *Model) event(p *Project) {
 	}
 	e := a[m.row]
 	switch e.source {
+	case "RUN":
+		for _, r := range p.Runs {
+			if r.ID == e.id {
+				m.showRun(p, r, false)
+				break
+			}
+		}
+	case "DECISION":
+		m.showDecision(p, e.id)
 	case "GIT":
 		m.details(e.obj, e.detail, e.msg, e.branch, e.at.Local().String())
 	case "TASK":
@@ -580,7 +722,7 @@ func (m *Model) event(p *Project) {
 	case "RELEASE":
 		for _, v := range p.Events {
 			if v.ID == e.id {
-				m.details("Факт выпуска", application.Describe(v))
+				m.details(i18n.T("Release record"), application.Describe(v))
 			}
 		}
 	}
@@ -588,6 +730,16 @@ func (m *Model) event(p *Project) {
 func (m *Model) jump(r Reason) {
 	p := m.C.Find(r.Project)
 	if p == nil {
+		return
+	}
+	if r.Task != "" {
+		if t := p.Task(r.Task); t != nil {
+			m.goPage(p, "3", 0)
+			m.taskFilter = "all"
+			m.selected = t.ID
+			m.restore()
+			m.taskDetail(p, *t)
+		}
 		return
 	}
 	if r.Resource != "" {
@@ -627,7 +779,7 @@ func (m *Model) object(p *Project, block int, id string, edit bool) {
 			}
 			m.details(d.Title, d.Type, d.Address, d.Path, d.Problem, "ID "+d.ID)
 			m.modal.actions = map[string]func() tea.Cmd{"o": func() tea.Cmd { return m.open(d.Address) }, "e": func() tea.Cmd { m.editDoc(p, &d); return nil }, "d": func() tea.Cmd { m.unlink(p, 2, id); return nil }}
-			m.modal.hint = "O Открыть · E Изменить · D Отвязать"
+			m.modal.hint = i18n.T("O Open · E Edit · D Unlink")
 			return
 		}
 	}
@@ -636,19 +788,19 @@ func (m *Model) open(addr string) tea.Cmd {
 	return m.async(func() error { return platform.Open(m.ctx, addr, nil) }, func() tea.Cmd { m.modal = nil; return m.scan() })
 }
 func (m *Model) repoDetail(p *Project, r Repo) {
-	lines := []string{r.ID + " · " + r.Dir, r.Path, "HEAD " + r.Branch + " " + r.Head, "Локальная " + r.Ref + " " + r.Tip, state(r) + " · " + r.Release.Target + " · " + r.Release.Criterion,
-		f("staged %d · unstaged %d · untracked %d", r.Staged, r.Unstaged, r.Untracked), "Проверено " + m.C.Checked.Local().Format(time.RFC3339), r.Last.SHA + " → " + r.Tip, Commits(r.Count) + f(" · %d файлов", r.Files)}
+	lines := []string{r.ID + " · " + r.Dir, r.Path, "HEAD " + r.Branch + " " + r.Head, i18n.T("Local ") + r.Ref + " " + r.Tip, state(r) + " · " + r.Release.Target + " · " + r.Release.Criterion,
+		f(i18n.T("staged %d · unstaged %d · untracked %d"), r.Staged, r.Unstaged, r.Untracked), i18n.T("Checked ") + m.C.Checked.Local().Format(time.RFC3339), r.Last.SHA + " → " + r.Tip, Commits(r.Count) + " · " + i18n.Count(r.Files, "file", "files")}
 	if r.Head != r.Tip && SHA(r.Head) && SHA(r.Tip) {
-		lines = append(lines, "Текущий HEAD отличается от локальной "+r.Local()+". Для выпуска сравнивается только наблюдаемая ветка.")
+		lines = append(lines, i18n.T("Current HEAD differs from local ")+r.Local()+i18n.T(". Only the tracked branch is compared for releases."))
 	}
 	if !r.Last.Released.IsZero() {
-		lines = append(lines, "Выпуск "+r.Last.Version+" от "+r.Last.Released.Local().Format(time.RFC3339))
+		lines = append(lines, i18n.T("Release ")+r.Last.Version+i18n.T(" on ")+r.Last.Released.Local().Format(time.RFC3339))
 	}
 	for _, c := range r.Log {
 		lines = append(lines, c.SHA+" "+c.Title)
 	}
 	m.details(r.Title, lines...)
-	m.modal.hint = "O Папка · E Изменить · D Отвязать · L Все коммиты"
+	m.modal.hint = i18n.T("O Folder · E Edit · D Unlink · L All commits")
 	m.modal.actions = map[string]func() tea.Cmd{"o": func() tea.Cmd { return m.open(r.Dir) }, "e": func() tea.Cmd { m.editRepo(p, &r); return nil }, "d": func() tea.Cmd { m.unlink(p, 1, r.ID); return nil }, "l": func() tea.Cmd {
 		var log []Commit
 		return m.async(func() error {
@@ -660,12 +812,12 @@ func (m *Model) repoDetail(p *Project, r Repo) {
 			for _, c := range log {
 				a = append(a, c.SHA+" "+c.Title)
 			}
-			m.details("История "+r.Local(), a...)
+			m.details(i18n.T("History ")+r.Local(), a...)
 			return nil
 		})
 	}}
 	if r.Release.Enabled {
-		m.modal.hint += " · 2 Релизы"
+		m.modal.hint += i18n.T(" · 2 Releases")
 		m.modal.actions["2"] = func() tea.Cmd {
 			m.modal = nil
 			m.goPage(p, "2", slices.IndexFunc(tracked(p), func(q Repo) bool { return q.ID == r.ID }))
@@ -674,43 +826,93 @@ func (m *Model) repoDetail(p *Project, r Repo) {
 	}
 }
 func (m *Model) taskDetail(p *Project, t Task) {
-	m.details(t.Title, t.ID+" · "+labels[t.Status]+" · "+labels[t.Priority], "Репозитории: "+strings.Join(t.Repositories, ", "), "Материалы: "+strings.Join(slicesNames(p, t.Resources), ", "), t.Body)
+	m.details(t.Title, t.ID+" · "+label(t.Status)+" · "+label(t.Priority), i18n.T("Repositories: ")+strings.Join(t.Repositories, ", "), i18n.T("Resources: ")+strings.Join(slicesNames(p, t.Resources), ", "), t.Body)
+	d := m.modal
+	d.lines = slices.Insert(d.lines, 1, t.Schedule(m.now))
+	d.hint = i18n.T("R Reminder") + " · " + i18n.T("D Decisions")
+	d.hint += " · " + i18n.T("H Runs")
+	d.actions = map[string]func() tea.Cmd{"r": func() tea.Cmd { m.reminderMenu(p, t); return nil }}
+	d.actions["h"] = func() tea.Cmd {
+		var lines []string
+		var runs []AgentRun
+		for _, r := range p.Runs {
+			if r.Task == t.ID {
+				runs = append(runs, r)
+				lines = append(lines, r.Start.Local().Format(time.RFC3339)+" · "+runStatus(r))
+			}
+		}
+		m.menu(i18n.T("Agent runs"), lines, func(i int) tea.Cmd { m.showRun(p, runs[i], false); return nil })
+		m.modal.prev = d
+		return nil
+	}
+	d.actions["d"] = func() tea.Cmd {
+		lines := []string{i18n.T("N New decision")}
+		var ids []string
+		for _, dec := range p.Decisions {
+			if dec.Task == t.ID {
+				lines = append(lines, dec.Title)
+				ids = append(ids, dec.ID)
+			}
+		}
+		m.menu(i18n.T("Decisions"), lines, func(i int) tea.Cmd {
+			if i == 0 {
+				m.newDecision(p, t.ID, "")
+			} else {
+				m.showDecision(p, ids[i-1])
+			}
+			return nil
+		})
+		m.modal.prev = d
+		m.modal.actions["n"] = func() tea.Cmd { m.newDecision(p, t.ID, ""); return nil }
+		return nil
+	}
 }
 func (m *Model) helpDialog() {
-	lines := []string{"ProjectHub 0.1.0 · " + m.app.Home + " · машина " + m.app.Machine, "! Внимание · T Тема · Esc Назад · Ctrl+R Обновить", "↑↓ Выбор · Home/End · PgUp/PgDn · Enter Открыть"}
+	lines := []string{"ProjectHub 0.2.0 · " + m.app.Home + i18n.T(" · machine ") + m.app.Machine, i18n.T("! Attention · T Theme · Esc Back · Ctrl+R Refresh"), i18n.T("↑↓ Select · Home/End · PgUp/PgDn · Enter Open")}
+	if m.page == "" || m.page == "1" {
+		lines = append(lines, i18n.T("[I] Inbox"))
+	}
 	if m.project == "" {
-		lines = append(lines, "N Создать · Q Выход", "F Фильтр · / Поиск · R Обновить · S Корни и диагностика")
+		lines = append(lines, i18n.T("N Create · Q Quit"), i18n.T("F Filter · / Search · R Refresh · S Settings"))
 		if len(m.visible()) > 0 {
-			lines = append(lines, "E Изменить / архивировать")
+			lines = append(lines, i18n.T("E Edit / archive"))
 		}
 		if m.W >= 90 {
-			lines = append(lines, "Tab Сетка / список")
+			lines = append(lines, i18n.T("Tab Grid / list"))
 		}
 	} else {
-		lines = append(lines, "ID проекта: "+m.project)
+		lines = append(lines, i18n.T("Project ID: ")+m.project)
 		p := m.C.Find(m.project)
-		actions := map[string]string{"1": "Tab / Shift+Tab Блок", "2": "H История выпусков", "3": "F Фильтр · N Создать", "7": "← → Источник"}[m.page]
+		actions := map[string]string{"1": i18n.T("Tab / Shift+Tab Block"), "2": i18n.T("H Release history"), "3": i18n.T("F Filter · N Create"), "7": i18n.T("← → Source")}[m.page]
 		switch m.page {
+		case "7":
+			if m.source == 4 {
+				actions += " · " + i18n.T("N New decision")
+			}
 		case "1":
 			if m.block >= 1 && m.block <= 3 {
-				actions += " · N Добавить"
+				actions += i18n.T(" · N Add")
 				if ids := m.ids(); m.row < len(ids) && ids[m.row] != "more" {
-					actions += " · E Изменить"
+					actions += i18n.T(" · E Edit")
 				}
 			}
 		case "2":
 			if len(tracked(p)) > 0 {
-				actions += " · R Записать выпуск"
+				actions += i18n.T(" · R Record release")
 			}
 			if len(p.Events) > 0 {
-				actions += " · V Отмена в истории"
+				actions += i18n.T(" · V Void in history")
 			}
 		case "3":
-			if len(p.Filter(m.taskFilter)) > 0 {
-				actions += " · M Статус · E Изменить"
+			actions += " · " + i18n.T("K List / board · Shift+←→ Move") + " · " + i18n.T("A Agent")
+			if len(m.taskRows(p)) > 0 {
+				actions += i18n.T(" · M Status · E Edit")
 			}
 		}
-		lines = append(lines, strings.Join(pages, " · "), "0 Каталог", actions)
+		if m.page == "4" {
+			actions = agentHelp()
+		}
+		lines = append(lines, strings.Join(pages(), " · "), i18n.T("0 Projects"), actions, i18n.T("S Settings"))
 	}
-	m.details("Справка", lines...)
+	m.details(i18n.T("Help"), lines...)
 }

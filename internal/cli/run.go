@@ -7,6 +7,7 @@ import (
 	"example.com/projecthub/internal/application"
 	. "example.com/projecthub/internal/domain"
 	"example.com/projecthub/internal/gitcli"
+	"example.com/projecthub/internal/i18n"
 	"example.com/projecthub/internal/storage/markdown"
 	"flag"
 	"fmt"
@@ -15,15 +16,17 @@ import (
 	"time"
 )
 
-const Help = `ProjectHub v0.1.0 · phub [--home DIR] [команда]
-Без команды: интерактивный каталог. PHUB_HOME или ~/.projecthub.
-init   создать каталог
-doctor диагностика
+func help() string {
+	return "ProjectHub v0.2.0 · phub [--home DIR] [" + i18n.T("command") + "]\n" +
+		i18n.T("No command: interactive workspace. PHUB_HOME or ~/.projecthub.") +
+		"\ninit   " + i18n.T("Create workspace") + "\ndoctor " + i18n.T("Diagnostics") + `
+idea [--project ID] TITLE
 check [--project ID] [--json]
 release history --project ID [--repo ID] [--json]
 release record --project ID --repo ID --target TARGET --version VERSION --sha SHA --released-at RFC3339 [--evidence URL] [--comment TEXT] --confirm
 release void --project ID --id RELEASE_ID --reason TEXT --confirm
-check: 0 чисто, 1 требуется внимание, 2 ошибка.`
+` + i18n.T("check: 0 clean, 1 needs attention, 2 error.")
+}
 
 type UI func(application.App) error
 
@@ -32,16 +35,21 @@ func Run(ctx context.Context, args []string, out, stderr io.Writer, ui UI) int {
 	global := flag.NewFlagSet("phub", flag.ContinueOnError)
 	global.SetOutput(io.Discard)
 	home := global.String("home", "", "")
-	if e := global.Parse(args); e != nil {
-		if errors.Is(e, flag.ErrHelp) {
-			fmt.Fprintln(out, Help)
-			return 0
-		}
-		return fail(e)
-	}
+	parseErr := global.Parse(args)
 	a, e := application.New(*home)
 	if e != nil {
 		return fail(e)
+	}
+	a.Configure()
+	for _, problem := range a.ConfigProblems {
+		fmt.Fprintln(stderr, Safe(problem))
+	}
+	if errors.Is(parseErr, flag.ErrHelp) {
+		fmt.Fprintln(out, help())
+		return 0
+	}
+	if parseErr != nil {
+		return fail(parseErr)
 	}
 	args = global.Args()
 	if len(args) == 0 {
@@ -61,6 +69,8 @@ func Run(ctx context.Context, args []string, out, stderr io.Writer, ui UI) int {
 	var machine, confirm bool
 	ev := Event{}
 	switch cmd {
+	case "idea":
+		fs.StringVar(&project, "project", "", "")
 	case "check", "release history":
 		fs.BoolVar(&machine, "json", false, "")
 		if cmd != "check" {
@@ -77,7 +87,7 @@ func Run(ctx context.Context, args []string, out, stderr io.Writer, ui UI) int {
 		fs.StringVar(&ev.Reason, "reason", "", "")
 	case "init", "doctor":
 	default:
-		return fail("Неизвестная команда · phub --help")
+		return fail(i18n.T("Unknown command · phub --help"))
 	}
 	if cmd == "check" || strings.HasPrefix(cmd, "release ") {
 		fs.StringVar(&project, "project", "", "")
@@ -86,13 +96,24 @@ func Run(ctx context.Context, args []string, out, stderr io.Writer, ui UI) int {
 		fs.BoolVar(&confirm, "confirm", false, "")
 	}
 	if e = fs.Parse(args); errors.Is(e, flag.ErrHelp) {
-		fmt.Fprintln(out, Help)
+		fmt.Fprintln(out, help())
 		return 0
 	} else if e != nil {
 		return fail(e)
 	}
+	if cmd == "idea" {
+		if fs.NArg() != 1 || fs.NFlag() > 0 && !ID(project) {
+			return fail(i18n.T("Expected idea [--project ID] TITLE"))
+		}
+		id, err := a.Capture(project, fs.Arg(0), "", time.Now().UTC())
+		if err != nil {
+			return fail(err)
+		}
+		fmt.Fprintln(out, id)
+		return 0
+	}
 	if fs.NArg() != 0 {
-		return fail("лишние аргументы")
+		return fail(i18n.T("Unexpected arguments"))
 	}
 	if cmd == "init" {
 		if e := a.Init(); e != nil {
@@ -150,16 +171,16 @@ func Run(ctx context.Context, args []string, out, stderr io.Writer, ui UI) int {
 		return code
 	}
 	if !ID(project) {
-		return fail("нужен --project ID")
+		return fail(i18n.T("--project ID is required"))
 	}
 	c := a.Load()
 	p := c.Find(project)
 	if p == nil {
-		return fail("проект не найден")
+		return fail(i18n.T("Project not found"))
 	}
 	if cmd == "release history" {
 		if repo != "" && p.Repo(repo) == nil {
-			return fail("репозиторий не найден")
+			return fail(i18n.T("Repository not found"))
 		}
 		events := application.History(p, repo)
 		if machine {
@@ -172,12 +193,12 @@ func Run(ctx context.Context, args []string, out, stderr io.Writer, ui UI) int {
 			}
 		}
 		if p.Invalid {
-			return fail("история повреждена · phub doctor")
+			return fail(i18n.T("Corrupt release history · phub doctor"))
 		}
 		return 0
 	}
 	if !confirm {
-		return fail("Для записи факта требуется --confirm. Деплой не запускается.")
+		return fail(i18n.T("Recording requires --confirm. This does not deploy anything."))
 	}
 	if ev.Kind == "release" {
 		ev.Body = comment

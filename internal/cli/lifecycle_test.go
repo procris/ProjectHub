@@ -153,7 +153,7 @@ func TestPartialReleaseLifecycle(t *testing.T) {
 	check("RELEASE_PENDING", "RELEASE_PENDING")
 	call(0, recordArgs("api", "2.8.0", a2, 2)...)
 	s := check("PARTIAL_RELEASE")
-	for _, part := range []string{"API 2.8.0", "Web ожидает", w1 + " → " + w2} {
+	for _, part := range []string{"API 2.8.0", "Web awaits", w1 + " → " + w2} {
 		if !strings.Contains(s, part) {
 			t.Fatal(s)
 		}

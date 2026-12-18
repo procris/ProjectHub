@@ -2,6 +2,7 @@ package domain
 
 import (
 	"errors"
+	"example.com/projecthub/internal/i18n"
 	"fmt"
 	"net/url"
 	"path/filepath"
@@ -45,10 +46,31 @@ func Ref(s string) bool {
 }
 func Validate(d Doc, value any) error {
 	if d.Schema != 1 || !ID(d.ID) {
-		return fmt.Errorf("неверная схема или ID: %d / %s", d.Schema, d.ID)
+		return fmt.Errorf(i18n.T("Invalid schema or ID: %d / %s"), d.Schema, d.ID)
 	}
-	bad := errors.New("проверьте обязательные поля " + d.Kind)
+	bad := errors.New(i18n.T("Check required fields for ") + d.Kind)
 	switch v := value.(type) {
+	case *AgentRun:
+		if d.Kind != "run" || !ID(v.Project) || !ID(v.Task) || !ID(v.Repo) || v.Tool != "opencode" || !one(v.Mode, "run interactive") || !one(v.Status, "unverified success cancelled interrupted failed launch_failed") || v.Start.IsZero() || v.End.IsZero() != (v.Status == "unverified") {
+			return bad
+		}
+	case *Decision:
+		if d.Kind != "decision" || !ID(v.Project) || strings.TrimSpace(v.Title) == "" || strings.TrimSpace(v.Outcome) == "" || v.Recorded.IsZero() || v.Supersedes == d.ID {
+			return bad
+		}
+		for _, id := range []string{v.Task, v.Repo, v.Resource, v.Supersedes} {
+			if id != "" && !ID(id) {
+				return bad
+			}
+		}
+	case *Idea:
+		if d.Kind != "idea" || strings.TrimSpace(v.Title) == "" || v.Created.IsZero() || v.Updated.IsZero() || !one(v.State, "active archived converted") || v.State == "converted" && (!ID(v.Project) || !ID(v.Operation) || v.Task != "" && !ID(v.Task)) {
+			return bad
+		}
+	case *Settings:
+		if d.Kind != "settings" || d.ID != "app" || !i18n.ValidCode(v.Language) || !one(v.Theme, "dark light mono") || !one(v.View, "grid list") || v.RefreshSeconds != 0 && (v.RefreshSeconds < 5 || v.RefreshSeconds > 86400) {
+			return errors.New(i18n.T("Invalid settings"))
+		}
 	case *Workspace:
 		if d.Kind != "workspace" || strings.TrimSpace(v.Title) == "" {
 			return bad
@@ -59,7 +81,7 @@ func Validate(d Doc, value any) error {
 		}
 		for k, p := range v.Roots {
 			if !ID(k) || !filepath.IsAbs(p) {
-				return fmt.Errorf("корень %s: нужен ID и абсолютный путь", k)
+				return fmt.Errorf(i18n.T("Root %s: an ID and absolute path are required"), k)
 			}
 		}
 	case *Project:
@@ -69,7 +91,7 @@ func Validate(d Doc, value any) error {
 		seen := map[string]bool{}
 		for _, r := range v.Repos {
 			if !ID(r.ID) || seen[r.ID] || strings.TrimSpace(r.Title) == "" || !pathOK(r.Path) || !Ref(r.Ref) || r.Release.Enabled && !policy(r.Release.Target, r.Release.Criterion) || r.Release.Initial != "" && r.Release.Initial != "never" {
-				return fmt.Errorf("проверьте ID, путь, ветку и контроль релиза: %s", r.ID)
+				return fmt.Errorf(i18n.T("Check ID, path, branch and release tracking: %s"), r.ID)
 			}
 			seen[r.ID] = true
 		}
@@ -82,19 +104,23 @@ func Validate(d Doc, value any) error {
 			switch r.Type {
 			case "file", "directory":
 				if !pathOK(r.Path) {
-					return errors.New("нужен абсолютный путь или root://")
+					return errors.New(i18n.T("An absolute path or root:// is required"))
 				}
 			case "obsidian":
 				if r.Vault == "" || r.Note == "" || r.Path != "" && !pathOK(r.Path) {
-					return errors.New("проверьте vault, note и путь")
+					return errors.New(i18n.T("Check the vault, note and path"))
 				}
 			case "url":
 				if !HTTP(r.URL) {
-					return errors.New("нужен HTTP(S) URL")
+					return errors.New(i18n.T("An HTTP(S) URL is required"))
 				}
 			default:
 				return bad
 			}
+		}
+	case *Change:
+		if d.Kind != "transition" || !ID(v.Project) || !ID(v.Task) || !ID(v.Actor) || v.Recorded.IsZero() || v.From == v.To || !one(v.From, "idea todo doing review done archived") || !one(v.To, "idea todo doing review done archived") {
+			return bad
 		}
 	case *Task:
 		if d.Kind != "task" || !ID(v.Project) || strings.TrimSpace(v.Title) == "" || !one(v.Status, "idea todo doing review done archived") || !one(v.Priority, "low normal high") || v.Created.IsZero() || v.Updated.IsZero() {
@@ -116,7 +142,7 @@ func Validate(d Doc, value any) error {
 				return bad
 			}
 		} else if d.Kind != "release" || !ID(v.Repo) || !policy(v.Target, v.Criterion) || v.Source != "manual" || strings.TrimSpace(v.Version) == "" || !SHA(v.SHA) || v.Released.IsZero() || v.Evidence != "" && !HTTP(v.Evidence) {
-			return errors.New("проверьте цель, критерий, версию, SHA, время и HTTP(S) ссылку")
+			return errors.New(i18n.T("Check target, criterion, version, SHA, time and HTTP(S) link"))
 		}
 	default:
 		return bad

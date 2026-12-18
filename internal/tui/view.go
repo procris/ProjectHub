@@ -6,6 +6,8 @@ import (
 	"context"
 	"example.com/projecthub/internal/application"
 	. "example.com/projecthub/internal/domain"
+	"example.com/projecthub/internal/i18n"
+	"example.com/projecthub/internal/storage/markdown"
 	"fmt"
 	"github.com/charmbracelet/x/ansi"
 	"os"
@@ -15,6 +17,11 @@ import (
 )
 
 type position struct {
+	draft                                              *application.Draft
+	agentRow                                           int
+	board                                              bool
+	column                                             int
+	boardFilter                                        string
 	page, project, filter, query, taskFilter, selected string
 	row, block, source, top                            int
 	list                                               bool
@@ -25,6 +32,13 @@ type hit struct {
 	row, block int
 }
 type Model struct {
+	agent       application.Agent
+	cancelRun   context.CancelFunc
+	completed   *AgentRun
+	destination markdown.Destination
+	notified    map[string]bool
+	boards      map[string]bool
+	focusTask   string
 	position
 	stack              []position
 	C                  Catalog
@@ -37,11 +51,15 @@ type Model struct {
 	app                application.App
 	ctx                context.Context
 	generation, serial int
+	timerID            int
 	queued             bool
 	deferred           *snapshot
 }
 
-var labels = map[string]string{"active": "В разработке", "research": "Исследование", "paused": "Приостановлен", "maintenance": "Поддержка", "archived": "Архив", "todo": "В плане", "doing": "В работе", "review": "Проверка", "done": "Готово", "idea": "Идея", "high": "Высокий", "normal": "Обычный", "low": "Низкий", "": "Все проекты", "warnings": "Внимание", "all": "Все"}
+var labels = map[string]string{"active": "In development", "research": "Research", "paused": "Paused", "maintenance": "Maintenance", "archived": "Archived", "todo": "Planned", "doing": "In progress", "review": "In review", "done": "Done", "idea": "Idea", "high": "High", "normal": "Normal", "low": "Low", "": "All projects", "warnings": "Attention", "all": "All"}
+
+func label(key string) string { return i18n.T(labels[key]) }
+
 var width = ansi.StringWidth
 var f = fmt.Sprintf
 
@@ -96,22 +114,22 @@ func (m *Model) age(t time.Time, clock bool) string {
 	t = t.In(m.now.Location())
 	d := int(time.Date(m.now.Year(), m.now.Month(), m.now.Day(), 0, 0, 0, 0, time.UTC).Sub(time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)).Hours() / 24)
 	if d == 1 {
-		return "вчера"
+		return i18n.T("yesterday")
 	}
 	if clock {
 		if d == 0 {
 			return t.Format("15:04")
 		}
-		return f("%d %s", t.Day(), strings.Fields("янв фев мар апр май июн июл авг сен окт ноя дек")[t.Month()-1])
+		return f("%d %s", t.Day(), i18n.Month(t.Month(), true))
 	}
 	if d > 1 {
-		return Number(d, "день", "дня", "дней")
+		return i18n.Count(d, "day", "days")
 	}
 	a := m.now.Sub(t)
 	if a >= time.Hour {
-		return f("%d ч", int(a.Hours()))
+		return f(i18n.T("%d h"), int(a.Hours()))
 	}
-	return f("%d мин", max(0, int(a.Minutes())))
+	return f(i18n.T("%d min"), max(0, int(a.Minutes())))
 }
 
 type role int
@@ -248,7 +266,7 @@ func (v *canvas) render() string {
 func (m *Model) View() tea.View {
 	m.hits = nil
 	if m.W < 80 || m.H < 24 {
-		v := tea.NewView("Нужен терминал 80×24")
+		v := tea.NewView(i18n.T("Requires an 80×24 terminal"))
 		v.AltScreen = true
 		return v
 	}
@@ -259,7 +277,7 @@ func (m *Model) View() tea.View {
 			count++
 		}
 	}
-	name := m.C.Title
+	name := i18n.WorkspaceTitle(m.C.Title)
 	p := m.C.Find(m.project)
 	if p == nil {
 		v.catalog()
@@ -270,21 +288,27 @@ func (m *Model) View() tea.View {
 		case "2":
 			v.releases(p)
 		case "3":
-			v.tasks(p)
+			if m.board {
+				v.kanban(p)
+			} else {
+				v.tasks(p)
+			}
+		case "4":
+			v.agentPage(p)
 		case "7":
 			v.history(p)
 		default:
 			v.overview(p)
 		}
 	}
-	v.put(2, 0, pair(" PH  ProjectHub / "+name, f("● local   %s    [!] %d", m.now.Format("15:04"), count), v.w))
+	v.put(2, 0, pair(" PH  ProjectHub / "+name, f("● %s   %s    [!] %d", i18n.T("local"), m.now.Format("15:04"), count), v.w))
 	v.paint(2, 0, 4, onAccent, accent, true)
 	v.paint(2, 5, 10, text, 0, true)
 	v.action(2, "[!]", "!")
 	if m.notice != "" {
 		v.status = m.notice
 	} else if m.busy {
-		v.status = "Проверяется…"
+		v.status = i18n.T("Scanning…")
 	}
 	v.put(m.H-3, 0, v.status)
 	v.paint(m.H-3, 0, v.w, text, selection, false)
@@ -319,7 +343,7 @@ func (m *Model) View() tea.View {
 				v.cursor.Y = 5
 				v.cursor.Color = nil
 			}
-			v.put(m.H-1, 0, fit("Enter Принять   Esc Отменить", v.w))
+			v.put(m.H-1, 0, fit(i18n.T("Enter Apply   Esc Cancel"), v.w))
 		} else {
 			v.drawDialog()
 		}
@@ -328,6 +352,9 @@ func (m *Model) View() tea.View {
 	view.Cursor = v.cursor
 	view.AltScreen = true
 	view.MouseMode = tea.MouseModeCellMotion
+	if m.modal != nil && m.modal.manual {
+		view.MouseMode = tea.MouseModeNone
+	}
 	return view
 }
 func summary(p *Project) string {
@@ -335,14 +362,14 @@ func summary(p *Project) string {
 		return p.Reasons[0].Short
 	}
 	if len(p.Active()) == 0 {
-		return "· Нет репозиториев"
+		return i18n.T("· No repositories")
 	}
 	for _, r := range p.Active() {
 		if r.Current() {
-			return "✓ Выпуски актуальны"
+			return i18n.T("✓ Releases up to date")
 		}
 	}
-	return "· Нет предупреждений"
+	return i18n.T("· No warnings")
 }
 func signal(s string) role {
 	if strings.HasPrefix(s, "✓") {
@@ -373,46 +400,48 @@ func (v *canvas) catalog() {
 	for _, p := range ps {
 		repos += len(p.Active())
 	}
-	v.put(4, 0, pair(f("ПРОЕКТЫ  %d / %d", n, total), labels[v.filter]+"   ↓ Активность", v.w))
+	v.put(4, 0, pair(f(i18n.T("PROJECTS  %d / %d"), n, total), label(v.filter)+i18n.T("   ↓ Activity"), v.w))
 	query := v.query
 	if query == "" {
-		query = "Поиск по проектам и тегам…"
+		query = i18n.T("Search projects and tags…")
 	}
-	buttons := "[F] Фильтр"
+	buttons := i18n.T("[I] Inbox") + "   " + i18n.T("[S] Settings") + "   " + i18n.T("[F] Filter")
 	cols := v.cols()
 	if v.W >= 90 {
 		if cols == 1 {
-			buttons += "   [Tab] Сетка"
+			buttons += i18n.T("   [Tab] Grid")
 		} else {
-			buttons += "   [Tab] Список"
+			buttons += i18n.T("   [Tab] List")
 		}
 	}
 	v.put(6, 0, pair("/ "+query, buttons, v.w))
-	v.action(6, "[F] Фильтр", "f")
+	v.action(6, i18n.T("[S] Settings"), "s")
+	v.action(6, i18n.T("[I] Inbox"), "i")
+	v.action(6, i18n.T("[F] Filter"), "f")
 	v.action(6, "[Tab]", "tab")
 	v.action(6, "/", "/")
 	v.put(7, 0, dash(v.w))
 	v.paint(7, 0, v.w, border, 0, false)
-	v.status = pair(Number(n, "проект", "проекта", "проектов")+" · "+Number(repos, "репозиторий", "репозитория", "репозиториев"), "Проверено "+v.C.Checked.In(v.now.Location()).Format("15:04"), v.w)
-	v.help = "←↑↓→ Выбор    Enter Открыть    / Поиск    N Создать    ! Внимание    ? Справка"
+	v.status = pair(i18n.Count(n, "project", "projects")+" · "+i18n.Count(repos, "repository", "repositories"), i18n.T("Checked ")+v.C.Checked.In(v.now.Location()).Format("15:04"), v.w)
+	v.help = i18n.T("←↑↓→ Select    Enter Open    / Search    N Create    ! Attention    ? Help")
 	if n == 0 {
-		msg := "Совпадений нет · Esc сбросить"
+		msg := i18n.T("No matches · Esc to reset")
 		if total == 0 && v.query == "" {
-			msg = "N Создать проект · S Настроить корни"
+			msg = i18n.T("N Create project · S Configure roots")
 		}
 		if len(v.C.Diagnostics) > 0 {
 			msg = v.C.Diagnostics[0]
 		}
 		v.put(9, 0, msg)
-		v.help = "N Создать   S Настройки   R Обновить   ? Справка"
+		v.help = i18n.T("N Create   S Settings   R Refresh   ? Help")
 		return
 	}
 	row := min(v.row, n-1)
 	size := v.capacity()
 	start := max(0, max(min(v.top, row/cols*cols), (row/cols-size/cols+1)*cols))
 	if cols == 1 {
-		v.help = "↑↓ Выбор   Enter Открыть   / Поиск   N Создать   ! Внимание   ? Справка"
-		v.put(8, 0, "  Проект                 Изменён   Задач    Состояние")
+		v.help = i18n.T("↑↓ Select   Enter Open   / Search   N Create   ! Attention   ? Help")
+		v.put(8, 0, "  "+fit(i18n.T("Project"), 23)+fit(i18n.T("Updated"), 10)+fit(i18n.T("Tasks"), 9)+i18n.T("Status"))
 		for i := start; i < min(start+size, n); i++ {
 			p := ps[i]
 			s := summary(p)
@@ -421,7 +450,7 @@ func (v *canvas) catalog() {
 			v.paint(y, 44, width(s), signal(s), 0, false)
 		}
 		p := ps[row]
-		v.frame(0, v.H-8, v.w, "Следующий шаг · "+p.Title, []string{p.Next, labels[p.Stage] + f(" · %d repo · %d док.", len(p.Active()), len(p.Docs()))}, border)
+		v.frame(0, v.H-8, v.w, i18n.T("Next step · ")+p.Title, []string{p.Next, label(p.Stage) + counts(p)}, border)
 		return
 	}
 	space := v.w - (cols-1)*2
@@ -435,6 +464,9 @@ func (v *canvas) catalog() {
 		v.card(ps[i], x, 9+12*((i-start)/cols), w, i)
 	}
 }
+func counts(p *Project) string {
+	return " · " + i18n.Count(len(p.Active()), "repo", "repos") + " · " + i18n.Count(len(p.Docs()), "doc", "docs")
+}
 func (v *canvas) card(p *Project, x, y, w, i int) {
 	color := border
 	title := f("%02d", i+1)
@@ -445,9 +477,9 @@ func (v *canvas) card(p *Project, x, y, w, i int) {
 	n := w - 4
 	lines := make([]string, 9)
 	lines[0] = pair(v.displayName(p), v.age(p.Activity, false), n)
-	lines[1] = labels[p.Stage]
+	lines[1] = label(p.Stage)
 	copy(lines[3:5], strings.Split(ansi.Hardwrap(Safe(p.Next), n, true), "\n"))
-	lines[6] = Number(len(p.Filter("")), "задача", "задачи", "задач") + f(" · %d repo · %d док.", len(p.Active()), len(p.Docs()))
+	lines[6] = i18n.Count(len(p.Filter("")), "task", "tasks") + counts(p)
 	lines[8] = summary(p)
 	if len(p.Reasons) > 1 {
 		lines[7] = lines[8]
@@ -463,11 +495,14 @@ func (v *canvas) card(p *Project, x, y, w, i int) {
 	v.click(x, y, w, 11, "open", i, -1)
 }
 
-var pages = []string{"1 Обзор", "2 Релизы", "3 Задачи", "7 История"}
+func pages() []string {
+	return []string{"1 " + i18n.T("Overview"), "2 " + i18n.T("Releases"), "3 " + i18n.T("Tasks"), "4 " + i18n.T("Agent"), "7 " + i18n.T("History")}
+}
 
 func (v *canvas) tabs() {
 	x := 0
-	for _, s := range pages {
+	for _, s := range pages() {
+		s = fit(s, min(width(s), (v.w-14)/5))
 		k := s[:1]
 		if v.page == k {
 			s = "▸ " + s
@@ -488,11 +523,33 @@ type item struct {
 	source, obj, msg, id, detail, branch string
 }
 
-var sources = []string{"Все", "Git", "Релизы", "Задачи"}
-var sourceName = map[string]string{"GIT": "Git", "TASK": "Задача", "RELEASE": "Релиз"}
+func sources() []string {
+	return []string{i18n.T("All"), "Git", i18n.T("Releases"), i18n.T("Tasks"), i18n.T("Decisions"), i18n.T("Agent runs")}
+}
+func sourceName(s string) string {
+	return i18n.T(map[string]string{"GIT": "Git", "TASK": "Task", "RELEASE": "Release", "DECISION": "Decision", "RUN": "Agent run"}[s])
+}
 
 func feed(p *Project, filter int) []item {
 	var a []item
+	if filter == 0 || filter == 5 {
+		for _, r := range p.Runs {
+			at := r.End
+			if at.IsZero() {
+				at = r.Start
+			}
+			title := r.Task
+			if t := p.Task(r.Task); t != nil {
+				title = t.Title
+			}
+			a = append(a, item{at, "RUN", title, runStatus(r), r.ID, r.Repo, modeName(r.Mode)})
+		}
+	}
+	if filter == 0 || filter == 4 {
+		for _, d := range p.Decisions {
+			a = append(a, item{d.Recorded, "DECISION", d.Title, d.Outcome, d.ID, d.Context, d.Task})
+		}
+	}
 	if filter == 0 || filter == 1 {
 		for _, r := range p.Active() {
 			for _, c := range r.Log {
@@ -506,10 +563,10 @@ func feed(p *Project, filter int) []item {
 			if r := p.Repo(e.Repo); r != nil {
 				obj = r.Title
 			}
-			msg := "Выпущена версия " + e.Version
+			msg := i18n.T("Released version ") + e.Version
 			at := e.Released
 			if e.Kind == "release_void" {
-				msg = "Отмена: " + e.Reason
+				msg = i18n.T("Voided: ") + e.Reason
 				obj = e.ReleaseID
 				at = e.Recorded
 			}
@@ -517,12 +574,24 @@ func feed(p *Project, filter int) []item {
 		}
 	}
 	if filter == 0 || filter == 3 {
+		updated := map[string]bool{}
+		for _, ev := range p.Changes {
+			t := p.Task(ev.Task)
+			if t == nil {
+				continue
+			}
+			updated[t.ID] = updated[t.ID] || ev.Recorded.Equal(t.Updated)
+			if !ev.PreviousUpdate.IsZero() && !ev.PreviousUpdate.Equal(ev.Recorded) {
+				a = append(a, item{ev.PreviousUpdate, "TASK", strings.ToUpper(t.ID), i18n.T("Task updated"), t.ID, t.Title, ev.From})
+			}
+			a = append(a, item{ev.Recorded, "TASK", t.Title, label(ev.From) + " → " + label(ev.To), t.ID, ev.ID, ev.Actor})
+		}
 		for _, t := range p.Tasks {
 			if !t.Created.IsZero() {
-				a = append(a, item{t.Created, "TASK", strings.ToUpper(t.ID), "Создана задача", t.ID, t.Title, t.Status})
+				a = append(a, item{t.Created, "TASK", strings.ToUpper(t.ID), i18n.T("Task created"), t.ID, t.Title, t.Status})
 			}
-			if t.Updated.After(t.Created) {
-				a = append(a, item{t.Updated, "TASK", strings.ToUpper(t.ID), "Обновлена задача", t.ID, t.Title, t.Status})
+			if t.Updated.After(t.Created) && !updated[t.ID] {
+				a = append(a, item{t.Updated, "TASK", strings.ToUpper(t.ID), i18n.T("Task updated"), t.ID, t.Title, t.Status})
 			}
 		}
 	}

@@ -4,12 +4,14 @@ import (
 	"crypto/sha256"
 	"errors"
 	. "example.com/projecthub/internal/domain"
+	"example.com/projecthub/internal/i18n"
 	"fmt"
 	"github.com/google/uuid"
 	"go.yaml.in/yaml/v3"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -25,7 +27,7 @@ func parse(data []byte) (*yaml.Node, string, string, error) {
 	if strings.HasPrefix(s, "---\r\n") {
 		nl = "\r\n"
 	}
-	bad := errors.New("ожидается UTF-8 Markdown с YAML между ---")
+	bad := errors.New(i18n.T("Expected UTF-8 Markdown with YAML between --- delimiters"))
 	if !utf8.Valid(data) || !strings.HasPrefix(s, "---"+nl) {
 		return nil, "", "", bad
 	}
@@ -63,7 +65,7 @@ func read(root *os.Root, path, id string, d *Doc, value any) error {
 		return err
 	}
 	if id != "" && id != d.ID {
-		return errors.New("ID не соответствует пути")
+		return errors.New(i18n.T("ID does not match path"))
 	}
 	d.Hash = hash(b)
 	d.Body = body
@@ -104,7 +106,7 @@ func (s Store) Load() Catalog {
 		return c
 	}
 	if !ID(s.Machine) {
-		diag("PHUB_MACHINE", errors.New("неверный ID"))
+		diag("PHUB_MACHINE", errors.New(i18n.T("Invalid ID")))
 		return c
 	}
 	machine := "machines/" + s.Machine + ".md"
@@ -119,12 +121,30 @@ func (s Store) Load() Catalog {
 		}
 		return a
 	}
+	for _, entry := range list("inbox") {
+		key, ok := strings.CutSuffix(entry.Name(), ".md")
+		if !ok {
+			continue
+		}
+		path := "inbox/" + entry.Name()
+		var v Idea
+		if !ID(key) {
+			diag(path, errors.New(i18n.T("Invalid ID")))
+			continue
+		}
+		if err := read(root, path, key, &v.Doc, &v); err != nil {
+			diag(path, err)
+			continue
+		}
+		c.Inbox = append(c.Inbox, v)
+	}
+	slices.SortStableFunc(c.Inbox, func(x, y Idea) int { return y.Created.Compare(x.Created) })
 	for _, entry := range list("projects") {
 		id := entry.Name()
 		base := "projects/" + id + "/"
 		p := &Project{}
 		if !entry.IsDir() || !ID(id) {
-			diag(base, errors.New("неверный каталог проекта"))
+			diag(base, errors.New(i18n.T("Invalid project directory")))
 			continue
 		}
 		if e = read(root, base+"project.md", id, &p.Doc, p); e != nil {
@@ -133,7 +153,7 @@ func (s Store) Load() Catalog {
 		}
 		c.Projects = append(c.Projects, p)
 		p.Activity = p.Updated
-		for _, kind := range []string{"tasks", "releases"} {
+		for _, kind := range []string{"tasks", "releases", "events", "decisions"} {
 			dir := base + kind
 			before := len(c.Diagnostics)
 			for _, file := range list(dir) {
@@ -143,17 +163,64 @@ func (s Store) Load() Catalog {
 				name := dir + "/" + file.Name()
 				key := strings.TrimSuffix(file.Name(), ".md")
 				if !ID(key) {
-					diag(name, errors.New("неверный ID"))
+					diag(name, errors.New(i18n.T("Invalid ID")))
 					continue
 				}
-				if kind == "tasks" {
+				if kind == "decisions" {
+					var d Decision
+					if err := read(root, name, key, &d.Doc, &d); err != nil {
+						diag(name, err)
+						continue
+					}
+					if d.Project != id {
+						diag(name, errors.New(i18n.T("Invalid project_id")))
+						continue
+					}
+					p.Decisions = append(p.Decisions, d)
+					if d.Recorded.After(p.Activity) {
+						p.Activity = d.Recorded
+					}
+				} else if kind == "events" {
+					if strings.HasPrefix(key, "run-") {
+						var r AgentRun
+						if err := read(root, name, key, &r.Doc, &r); err != nil {
+							diag(name, err)
+							continue
+						}
+						if r.Project != id {
+							diag(name, errors.New(i18n.T("Invalid project_id")))
+							continue
+						}
+						if p.Task(r.Task) == nil || p.Repo(r.Repo) == nil {
+							diag(name, errors.New(i18n.T("Invalid project or repository reference")))
+						}
+						p.Runs = append(p.Runs, r)
+						if r.Start.After(p.Activity) {
+							p.Activity = r.Start
+						}
+						if r.End.After(p.Activity) {
+							p.Activity = r.End
+						}
+						continue
+					}
+					var change Change
+					if err := read(root, name, key, &change.Doc, &change); err != nil {
+						diag(name, err)
+						continue
+					}
+					if change.Project != id || p.Task(change.Task) == nil {
+						diag(name, errors.New(i18n.T("Broken task link")))
+						continue
+					}
+					p.Changes = append(p.Changes, change)
+				} else if kind == "tasks" {
 					var t Task
 					if err := read(root, name, key, &t.Doc, &t); err != nil {
 						diag(name, err)
 						continue
 					}
 					if t.Project != id {
-						diag(name, errors.New("неверный project_id"))
+						diag(name, errors.New(i18n.T("Invalid project_id")))
 						continue
 					}
 					p.Tasks = append(p.Tasks, t)
@@ -170,7 +237,7 @@ func (s Store) Load() Catalog {
 						continue
 					}
 					if ev.Project != id || ev.Kind == "release" && p.Repo(ev.Repo) == nil {
-						diag(name, errors.New("неверная ссылка проекта или репозитория"))
+						diag(name, errors.New(i18n.T("Invalid project or repository reference")))
 						continue
 					}
 					p.Events = append(p.Events, ev)
@@ -182,14 +249,50 @@ func (s Store) Load() Catalog {
 			if kind == "releases" {
 				for _, v := range p.Events {
 					if v.Kind == "release_void" && !hasRelease(p, v.ReleaseID) {
-						diag(dir+"/"+v.ID, errors.New("не найден release_id"))
+						diag(dir+"/"+v.ID, errors.New(i18n.T("Unknown release_id")))
 					}
 				}
 				p.Invalid = len(c.Diagnostics) > before
 			}
 		}
+		for _, d := range p.Decisions {
+			if err := decisionLinks(p, d); err != nil {
+				diag(base+"decisions/"+d.ID, err)
+			}
+		}
+	}
+	for _, v := range c.Inbox {
+		if v.State == "converted" {
+			if _, err := destination(c, v); err != nil {
+				diag("inbox/"+v.ID, err)
+			}
+		}
 	}
 	return c
+}
+func decisionLinks(p *Project, d Decision) error {
+	if p == nil {
+		return errors.New(i18n.T("Project not found"))
+	}
+	if d.Task != "" && p.Task(d.Task) == nil {
+		return errors.New(i18n.T("Broken task link"))
+	}
+	var t Task
+	if d.Repo != "" {
+		t.Repositories = []string{d.Repo}
+	}
+	if d.Resource != "" {
+		t.Resources = []string{d.Resource}
+	}
+	seen := map[string]bool{d.ID: true}
+	for id := d.Supersedes; id != ""; {
+		if seen[id] || p.Decision(id) == nil {
+			return fmt.Errorf(i18n.T("Missing or circular decision link: %s"), id)
+		}
+		seen[id] = true
+		id = p.Decision(id).Supersedes
+	}
+	return Links(p, t)
 }
 func hasRelease(p *Project, id string) bool {
 	for _, e := range p.Events {
@@ -202,7 +305,7 @@ func hasRelease(p *Project, id string) bool {
 func Links(p *Project, t Task) error {
 	for _, id := range t.Repositories {
 		if p.Repo(id) == nil {
-			return fmt.Errorf("не найден репозиторий %s", id)
+			return fmt.Errorf(i18n.T("Repository %s not found"), id)
 		}
 	}
 	for _, id := range t.Resources {
@@ -213,7 +316,7 @@ func Links(p *Project, t Task) error {
 			}
 		}
 		if !found {
-			return fmt.Errorf("не найден материал %s", id)
+			return fmt.Errorf(i18n.T("Resource %s not found"), id)
 		}
 	}
 	return nil
@@ -239,6 +342,12 @@ func merge(dst, old *yaml.Node, key string) {
 	case yaml.MappingNode:
 		for i := 0; i < len(old.Content); i += 2 {
 			k, v := old.Content[i], old.Content[i+1]
+			if key == "" && find(dst, "kind") != nil && find(dst, "kind").Value == "task" {
+				switch k.Value {
+				case "rank", "due_at", "remind_at", "dismissed_at", "snooze_until", "due_dismissed_at", "due_snooze_until":
+					continue
+				}
+			}
 			if d := find(dst, k.Value); d != nil {
 				merge(d, v, k.Value)
 			} else if !(key == "release" && k.Value == "initial" || (key == "repositories" || key == "resources") && k.Value == "inactive" || key == "resources" && (k.Value == "note" || k.Value == "vault" || k.Value == "url" || k.Value == "path")) {
@@ -270,14 +379,24 @@ func (s Store) locked(fn func(*os.Root) error) error {
 			break
 		}
 		if !errors.Is(e, fs.ErrExist) || i >= 100 {
-			return fmt.Errorf("блокировка каталога: %w", e)
+			return fmt.Errorf(i18n.T("Workspace lock: %w"), e)
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
 	defer root.Remove(".phub-lock")
+	if err := recoverPending(root); err != nil {
+		return err
+	}
 	return fn(root)
 }
 func write(root *os.Root, path string, d Doc, value any) error {
+	var ops batch
+	if err := ops.prepare(root, path, d, value); err != nil {
+		return err
+	}
+	return ops[0].apply(root)
+}
+func (ops *batch) prepare(root *os.Root, path string, d Doc, value any) error {
 	if err := Validate(d, value); err != nil {
 		return err
 	}
@@ -287,7 +406,7 @@ func write(root *os.Root, path string, d Doc, value any) error {
 		return e
 	}
 	if exists && hash(old) != d.Hash || !exists && d.Hash != "" {
-		return errors.New("конфликт записи: Esc, перечитайте через R")
+		return errors.New(i18n.T("Write conflict: press Esc and reload with R"))
 	}
 	var node yaml.Node
 	if e = node.Encode(value); e != nil {
@@ -313,8 +432,13 @@ func write(root *os.Root, path string, d Doc, value any) error {
 		body = strings.ReplaceAll(strings.ReplaceAll(body, "\r\n", "\n"), "\n", nl)
 	}
 	data := "---" + nl + strings.ReplaceAll(string(head), "\n", nl) + "---" + nl + body
+	*ops = append(*ops, mutation{path, d.Hash, data})
+	return nil
+}
+func (op mutation) apply(root *os.Root) error {
+	path, data := op.Path, op.Data
 	dir := filepath.Dir(path)
-	if e = root.MkdirAll(dir, 0700); e != nil {
+	if e := root.MkdirAll(dir, 0700); e != nil {
 		return e
 	}
 	tmp := filepath.Join(dir, uuid.NewString()+".tmp")
@@ -339,14 +463,14 @@ func write(root *os.Root, path string, d Doc, value any) error {
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	if (err == nil) != exists || exists && hash(current) != d.Hash {
-		return errors.New("конфликт записи: перечитайте каталог через Ctrl+R")
+	if (err == nil) != (op.Before != "") || err == nil && hash(current) != op.Before {
+		return errors.New(i18n.T("Write conflict: reload the workspace with Ctrl+R"))
 	}
 	return root.Rename(tmp, path)
 }
 func (s Store) Init() error {
 	if !ID(s.Machine) {
-		return errors.New("неверный PHUB_MACHINE")
+		return errors.New(i18n.T("Invalid PHUB_MACHINE"))
 	}
 	if e := os.MkdirAll(s.Home, 0700); e != nil {
 		return e
@@ -356,9 +480,28 @@ func (s Store) Init() error {
 			var w Workspace
 			return read(root, "workspace.md", "", &w.Doc, &w)
 		}
-		w := Workspace{Doc: Doc{Schema: 1, Kind: "workspace", ID: "personal"}, Title: "Личные проекты"}
+		w := Workspace{Doc: Doc{Schema: 1, Kind: "workspace", ID: "personal"}, Title: "Personal projects"}
 		return write(root, "workspace.md", w.Doc, &w)
 	})
+}
+func (s Store) Settings() (Settings, error) {
+	cfg := DefaultSettings()
+	root, err := os.OpenRoot(s.Home)
+	if errors.Is(err, fs.ErrNotExist) {
+		return cfg, nil
+	}
+	if err != nil {
+		return cfg, err
+	}
+	defer root.Close()
+	err = read(root, "settings.md", "app", &cfg.Doc, &cfg)
+	if errors.Is(err, fs.ErrNotExist) {
+		return DefaultSettings(), nil
+	}
+	if err != nil {
+		return DefaultSettings(), fmt.Errorf("settings.md: %w", err)
+	}
+	return cfg, nil
 }
 func (s Store) Save(value any) error {
 	return s.locked(func(root *os.Root) error {
@@ -367,6 +510,36 @@ func (s Store) Save(value any) error {
 			return err
 		}
 		switch v := value.(type) {
+		case *AgentRun:
+			if err := Validate(v.Doc, v); err != nil {
+				return err
+			}
+			if !strings.HasPrefix(v.ID, "run-") {
+				break
+			}
+			path := "projects/" + v.Project + "/events/" + v.ID + ".md"
+			if v.Hash == "" && v.Status != "unverified" {
+				return conflict()
+			}
+			if err := write(root, path, v.Doc, v); err != nil {
+				return err
+			}
+			return read(root, path, v.ID, &v.Doc, v)
+		case *Decision:
+			if v.Hash != "" {
+				return conflict()
+			}
+			if err := decisionLinks(s.Load().Find(v.Project), *v); err != nil {
+				return err
+			}
+			return write(root, "projects/"+v.Project+"/decisions/"+v.ID+".md", v.Doc, v)
+		case *Idea:
+			if v.State == "converted" {
+				break
+			}
+			return write(root, "inbox/"+v.ID+".md", v.Doc, v)
+		case *Settings:
+			return write(root, "settings.md", v.Doc, v)
 		case *Machine:
 			if v.ID == s.Machine {
 				return write(root, "machines/"+v.ID+".md", v.Doc, v)
@@ -374,20 +547,9 @@ func (s Store) Save(value any) error {
 		case *Project:
 			return write(root, "projects/"+v.ID+"/project.md", v.Doc, v)
 		case *Task:
-			if !ID(v.Project) {
-				break
-			}
-			base := "projects/" + v.Project + "/"
-			var p Project
-			if err := read(root, base+"project.md", v.Project, &p.Doc, &p); err != nil {
-				return err
-			}
-			if err := Links(&p, *v); err != nil {
-				return err
-			}
-			return write(root, base+"tasks/"+v.ID+".md", v.Doc, v)
+			return s.task(root, *v, 0)
 		}
-		return errors.New("неверный документ")
+		return errors.New(i18n.T("Invalid document"))
 	})
 }
 func (s Store) Append(ev Event, projectHash string) (string, error) {
@@ -395,10 +557,10 @@ func (s Store) Append(ev Event, projectHash string) (string, error) {
 	e := s.locked(func(root *os.Root) error {
 		p := s.Load().Find(ev.Project)
 		if p == nil || p.Invalid || p.Hash != projectHash {
-			return errors.New("проект изменён или история повреждена, перечитайте каталог")
+			return errors.New(i18n.T("Project changed or history corrupted; reload the workspace"))
 		}
 		if ev.Kind == "release_void" && !hasRelease(p, ev.ReleaseID) {
-			return errors.New("не найден выпуск")
+			return errors.New(i18n.T("Release not found"))
 		}
 		for _, a := range p.Events {
 			if ev.Kind == "release_void" && a.ReleaseID == ev.ReleaseID || ev.Kind == "release" && a.Kind == "release" && a.Repo == ev.Repo && a.Target == ev.Target && a.Criterion == ev.Criterion && a.SHA == ev.SHA && a.Released.Equal(ev.Released) && a.Version == ev.Version && !p.Voided(a.ID) {

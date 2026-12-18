@@ -4,6 +4,7 @@ import (
 	"charm.land/bubbles/v2/textarea"
 	tea "charm.land/bubbletea/v2"
 	. "example.com/projecthub/internal/domain"
+	"example.com/projecthub/internal/i18n"
 	"github.com/charmbracelet/x/ansi"
 	"slices"
 	"strings"
@@ -16,12 +17,14 @@ type field struct {
 	multi                    bool
 }
 type dialog struct {
+	manual                 bool
 	kind, title, hint, err string
 	idx, scroll            int
 	fields                 []field
 	lines                  []string
 	prev                   *dialog
 	wait                   bool
+	review                 bool
 	original               position
 	actions                map[string]func() tea.Cmd
 	choose                 func(int) tea.Cmd
@@ -80,7 +83,7 @@ func (m *Model) form(title string, labels, values []string, save func([]string) 
 	m.modal = d
 }
 func (m *Model) search() {
-	m.form("Поиск", []string{"Поиск"}, []string{m.query}, nil)
+	m.form(i18n.T("Search"), []string{i18n.T("Search")}, []string{m.query}, nil)
 	m.modal.kind = "search"
 	m.modal.original = m.position
 }
@@ -89,7 +92,7 @@ func (m *Model) details(title string, lines ...string) {
 }
 func (m *Model) menu(title string, lines []string, fn func(int) tea.Cmd) {
 	if len(lines) == 0 {
-		m.details(title, "Нет записей")
+		m.details(title, i18n.T("No records"))
 		return
 	}
 	m.modal = &dialog{kind: "menu", title: title, lines: lines, choose: fn, actions: map[string]func() tea.Cmd{}}
@@ -114,7 +117,7 @@ func (m *Model) write(work func() error) tea.Cmd {
 	return m.async(work, func() tea.Cmd {
 		m.modal = nil
 		m.deferred = nil
-		return tea.Batch(m.notify("Сохранено"), m.scan())
+		return tea.Batch(m.notify(i18n.T("Saved")), m.scan())
 	})
 }
 func (m *Model) dialogKey(k string, msg tea.Msg) tea.Cmd {
@@ -129,7 +132,7 @@ func (m *Model) dialogKey(k string, msg tea.Msg) tea.Cmd {
 		if d.kind == "search" {
 			m.position = d.original
 		} else if d.kind == "form" && d.dirty() {
-			m.confirm("Закрыть форму?", "Несохранённые изменения будут потеряны", func() tea.Cmd { m.modal = nil; return nil })
+			m.confirm(i18n.T("Close form?"), i18n.T("Unsaved changes will be lost"), func() tea.Cmd { m.modal = nil; return nil })
 			return nil
 		}
 		m.modal = d.prev
@@ -258,14 +261,14 @@ func (v *canvas) drawDialog() {
 				fields = append(fields, i)
 			}
 		}
-		action := "Сохранить"
-		if strings.HasPrefix(d.title, "Выпуск ·") {
-			action = "Проверить"
+		action := i18n.T("Save")
+		if d.review {
+			action = i18n.T("Review")
 		}
-		footer = append(footer, mark(d.idx == len(d.fields))+"[Ctrl+S] "+action+"   "+mark(d.idx == len(d.fields)+1)+"[Esc] Отмена   Tab / Shift+Tab")
+		footer = append(footer, mark(d.idx == len(d.fields))+"[Ctrl+S] "+action+"   "+mark(d.idx == len(d.fields)+1)+i18n.T("[Esc] Cancel   Tab / Shift+Tab"))
 	case "confirm", "init":
 		body = wrapped(d.lines, n)
-		footer = append(footer, mark(d.idx == 0)+"Вернуться      "+mark(d.idx == 1)+"Подтвердить    Tab · Enter · Esc")
+		footer = append(footer, mark(d.idx == 0)+i18n.T("Back")+"      "+mark(d.idx == 1)+i18n.T("Confirm")+"    Tab · Enter · Esc")
 	case "menu":
 		for i, s := range d.lines {
 			body = append(body, mark(i == d.idx)+s)
@@ -275,16 +278,16 @@ func (v *canvas) drawDialog() {
 			a := wrapped([]string{d.describe(d.idx)}, n)
 			footer = append(footer, a[:min(len(a), 8)]...)
 		}
-		footer = append(footer, "↑↓ Выбор · Enter Открыть · Esc Назад")
+		footer = append(footer, i18n.T("↑↓ Select · Enter Open · Esc Back"))
 	default:
 		body = wrapped(d.lines, n)
-		footer = append(footer, "↑↓ Прокрутка · Esc Назад")
+		footer = append(footer, i18n.T("↑↓ Scroll · Esc Back"))
 	}
 	if d.err != "" {
 		footer = append(footer, "× "+d.err)
 	}
 	if d.wait {
-		footer = append(footer, "Выполняется…")
+		footer = append(footer, i18n.T("Working…"))
 	}
 	size := max(1, v.H-10-len(footer))
 	if focus >= 0 {
@@ -332,8 +335,9 @@ func (v *canvas) drawDialog() {
 		}
 	}
 	if d.kind == "confirm" || d.kind == "init" {
-		v.click(x, y+len(lines), 16, 1, "back", 0, 0)
-		v.click(x+16, y+len(lines), 18, 1, "forward", 1, 0)
+		split := 10 + width(i18n.T("Back"))
+		v.click(x, y+len(lines), split, 1, "back", 0, 0)
+		v.click(x+split, y+len(lines), width(i18n.T("Confirm"))+2, 1, "forward", 1, 0)
 	}
 	if d.kind == "form" {
 		j := y + len(lines)
@@ -344,7 +348,7 @@ func (v *canvas) drawDialog() {
 		v.click(x+22, j, 19, 1, "esc", 0, 0)
 	}
 	// Only the modal layer consumes pointer events.
-	v.put(v.H-1, 0, fit(map[string]string{"form": "Tab Поля   Ctrl+S Проверить / сохранить   Esc Отмена", "menu": "↑↓ Выбор   Enter Открыть   Esc Назад", "details": "↑↓ Прокрутка   Esc Назад", "init": "Tab Выбор   Enter Принять   Esc Выход", "confirm": "Tab Выбор   Enter Принять   Esc Назад"}[d.kind], v.w))
+	v.put(v.H-1, 0, fit(map[string]string{"form": i18n.T("Tab Fields   Ctrl+S Review / save   Esc Cancel"), "menu": i18n.T("↑↓ Select   Enter Open   Esc Back"), "details": i18n.T("↑↓ Scroll   Esc Back"), "init": i18n.T("Tab Select   Enter Accept   Esc Quit"), "confirm": i18n.T("Tab Select   Enter Accept   Esc Back")}[d.kind], v.w))
 	v.styles[v.H-2] = nil
 	for _, s := range strings.Split(v.lines[v.H-2], "   ") {
 		key, _, _ := strings.Cut(s, " ")
@@ -364,17 +368,26 @@ func (m *Model) filterDialog(tasks bool) {
 	if tasks {
 		keys = []string{"", "all", "idea", "todo", "doing", "review", "done", "archived"}
 		current = m.taskFilter
+		if m.board {
+			keys = keys[1 : len(keys)-1]
+			current = m.boardFilter
+		}
 	}
 	var lines []string
 	for _, k := range keys {
-		lines = append(lines, labels[k])
+		lines = append(lines, label(k))
 	}
-	if tasks {
-		lines[0] = "Открытые"
+	if tasks && !m.board {
+		lines[0] = i18n.T("Open")
 	}
-	m.menu("Фильтр", lines, func(i int) tea.Cmd {
+	m.menu(i18n.T("Filter"), lines, func(i int) tea.Cmd {
 		m.remember()
-		if tasks {
+		if tasks && m.board {
+			m.boardFilter = keys[i]
+			if i > 0 {
+				m.column = i - 1
+			}
+		} else if tasks {
 			m.taskFilter = keys[i]
 		} else {
 			m.filter = keys[i]
@@ -391,17 +404,17 @@ func (m *Model) attention() {
 	for _, r := range a {
 		lines = append(lines, m.C.Find(r.Project).Title+" · "+r.Short)
 	}
-	m.menu("[!] Внимание", lines, func(i int) tea.Cmd { m.modal = nil; m.jump(a[i]); return nil })
+	m.menu(i18n.T("[!] Attention"), lines, func(i int) tea.Cmd { m.modal = nil; m.jump(a[i]); return nil })
 	m.modal.describe = func(i int) string {
 		r := a[i]
-		return f("%s\n%s · Проверено %s\n%v", r.Message, r.Action, m.C.Checked.In(m.now.Location()).Format(time.RFC3339), r.Facts)
+		return f(i18n.T("%s\n%s · Checked %s\n%v"), r.Message, r.Action, m.C.Checked.In(m.now.Location()).Format(time.RFC3339), r.Facts)
 	}
 }
 func (m *Model) objects(p *Project, b int) {
 	var lines, ids []string
-	title := "Материалы"
+	title := i18n.T("Resources")
 	if b == 1 {
-		title = "Репозитории"
+		title = i18n.T("Repositories")
 		for _, r := range p.Active() {
 			lines = append(lines, r.Title+" · "+r.ID+" · "+state(r))
 			ids = append(ids, r.ID)

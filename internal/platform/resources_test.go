@@ -37,7 +37,7 @@ func TestOpen(t *testing.T) {
 	if e != nil || addr != "obsidian://open?vault=A%20%26%20B&file=%D0%AF%2F1%2B2" {
 		t.Fatal(addr, e)
 	}
-	if _, e = Resolve("root://none/a", roots); e == nil || !strings.Contains(e.Error(), "Настройте") {
+	if _, e = Resolve("root://none/a", roots); e == nil || !strings.Contains(e.Error(), "Configure root") {
 		t.Fatal(e)
 	}
 	if _, e = Resolve("root://docs/../a", roots); e == nil {

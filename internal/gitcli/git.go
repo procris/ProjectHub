@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	. "example.com/projecthub/internal/domain"
+	"example.com/projecthub/internal/i18n"
 	"fmt"
 	"os"
 	"os/exec"
@@ -57,7 +58,7 @@ func exit(err error, n int) bool {
 func Version(ctx context.Context) (string, error) { return (client{ctx: ctx}).run("--version") }
 func (g client) root() error {
 	if !filepath.IsAbs(g.dir) {
-		return errors.New("нужен абсолютный путь Git")
+		return errors.New(i18n.T("An absolute Git path is required"))
 	}
 	s, e := g.run("rev-parse", "--show-toplevel")
 	if e != nil {
@@ -72,7 +73,7 @@ func (g client) root() error {
 		return e
 	}
 	if !os.SameFile(a, b) {
-		return errors.New("укажите корень рабочего дерева, найден родительский Git")
+		return errors.New(i18n.T("Select the working tree root; a parent repository was found"))
 	}
 	return nil
 }
@@ -131,7 +132,7 @@ func (g client) log(rev string, n int) ([]Commit, error) {
 func History(ctx context.Context, dir, sha string) ([]Commit, error) {
 	g := client{ctx: ctx, dir: dir}
 	if !SHA(sha) {
-		return nil, errors.New("нет SHA")
+		return nil, errors.New(i18n.T("Missing SHA"))
 	}
 	if e := g.root(); e != nil {
 		return nil, e
@@ -144,7 +145,7 @@ var prefix = regexp.MustCompile(`^[0-9a-fA-F]{4,64}$`)
 func Resolve(ctx context.Context, dir, sha string) (Commit, error) {
 	g := client{ctx: ctx, dir: dir}
 	if !prefix.MatchString(sha) {
-		return Commit{}, errors.New("укажите SHA коммита")
+		return Commit{}, errors.New(i18n.T("Enter a commit SHA"))
 	}
 	if err := g.root(); err != nil {
 		return Commit{}, err
@@ -154,18 +155,18 @@ func Resolve(ctx context.Context, dir, sha string) (Commit, error) {
 		return Commit{}, e
 	}
 	if !SHA(s) {
-		return Commit{}, errors.New("SHA не найден или неоднозначен")
+		return Commit{}, errors.New(i18n.T("SHA not found or ambiguous"))
 	}
 	typ, e := g.run("cat-file", "-t", s)
 	if e != nil || typ != "commit" {
-		return Commit{}, errors.New("объект не является коммитом")
+		return Commit{}, errors.New(i18n.T("Object is not a commit"))
 	}
 	a, e := g.log(s, 1)
 	if e != nil {
 		return Commit{}, e
 	}
 	if len(a) != 1 {
-		return Commit{}, errors.New("коммит недоступен")
+		return Commit{}, errors.New(i18n.T("Commit unavailable"))
 	}
 	return a[0], nil
 }
@@ -191,7 +192,7 @@ func (g client) read(r Repo, s *Scan, conflict bool, c *Comparison) error {
 		return e
 	}
 	if filters != "" {
-		return errors.New("локальные Git-фильтры: автоматический запуск запрещён")
+		return errors.New(i18n.T("Local Git filters cannot run automatically"))
 	}
 	raw, e := g.run("status", "--porcelain=v2", "-z", "--branch", "--untracked-files=all", "--ignore-submodules=all")
 	if e != nil {
@@ -209,11 +210,11 @@ func (g client) read(r Repo, s *Scan, conflict bool, c *Comparison) error {
 		}
 	}
 	if !Ref(r.Ref) {
-		return errors.New("некорректная локальная ветка")
+		return errors.New(i18n.T("Invalid local branch"))
 	}
 	tip, e := g.run("rev-parse", "--verify", r.Ref+"^{commit}")
 	if e != nil || !SHA(tip) {
-		return fmt.Errorf("отсутствует локальная ветка %s: %v", r.Local(), e)
+		return fmt.Errorf(i18n.T("Local branch %s is missing: %v"), r.Local(), e)
 	}
 	s.Tip = tip
 	s.Log, e = g.log(tip, 5)
@@ -224,7 +225,7 @@ func (g client) read(r Repo, s *Scan, conflict bool, c *Comparison) error {
 		return nil
 	}
 	if conflict {
-		return errors.New("конфликт выпусков или повреждённая история")
+		return errors.New(i18n.T("Conflicting releases or corrupt history"))
 	}
 	l := s.Last.SHA
 	if l == "" {
@@ -235,14 +236,14 @@ func (g client) read(r Repo, s *Scan, conflict bool, c *Comparison) error {
 		return nil
 	}
 	if !SHA(l) {
-		return errors.New("неверный SHA выпуска")
+		return errors.New(i18n.T("Invalid release SHA"))
 	}
 	if l == tip {
 		return nil
 	}
 	typ, e := g.run("cat-file", "-t", l)
 	if e != nil || typ != "commit" {
-		return errors.New("SHA выпуска недоступен, проверьте полноту клона")
+		return errors.New(i18n.T("Release SHA unavailable; check clone completeness"))
 	}
 	s.BaseAbbrev, e = g.run("rev-parse", "--short=7", l)
 	if e != nil {
@@ -261,7 +262,7 @@ func (g client) read(r Repo, s *Scan, conflict bool, c *Comparison) error {
 		}
 		shallow, e := g.run("rev-parse", "--is-shallow-repository")
 		if e != nil || shallow != "false" {
-			return errors.New("неполная история shallow")
+			return errors.New(i18n.T("Incomplete shallow history"))
 		}
 		c.Complete = true
 		return nil

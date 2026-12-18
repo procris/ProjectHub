@@ -2,6 +2,7 @@ package tui
 
 import (
 	. "example.com/projecthub/internal/domain"
+	"example.com/projecthub/internal/i18n"
 	"github.com/charmbracelet/x/ansi"
 	"path/filepath"
 	"strings"
@@ -11,7 +12,7 @@ func state(r Repo) string {
 	if r.Problem != "" {
 		return "? " + r.Problem
 	}
-	return map[string]string{"current": "✓ Актуален", "equivalent": "✓ Эквивалентен", "pending": "↑ Не выпущен", "first_pending": "↑ Первый выпуск", "disabled": "· Отключён", "empty": "· Нет коммитов", "unknown": "? Нет данных", "diverged": "? Истории разошлись", "ref_behind": "? Ветка позади"}[r.State]
+	return map[string]string{"current": i18n.T("✓ Current"), "equivalent": i18n.T("✓ Equivalent"), "pending": i18n.T("↑ Unreleased"), "first_pending": i18n.T("↑ First release"), "disabled": i18n.T("· Disabled"), "empty": i18n.T("· No commits"), "unknown": i18n.T("? No data"), "diverged": i18n.T("? Diverged"), "ref_behind": i18n.T("? Branch behind")}[r.State]
 }
 func tracked(p *Project) []Repo {
 	var a []Repo
@@ -25,35 +26,35 @@ func tracked(p *Project) []Repo {
 func (v *canvas) banner(p *Project, r Repo, y int, overview bool) {
 	title := state(r)
 	a := r.Title + " · " + r.Release.Criterion
-	b := "По локальной ветке " + r.Local()
+	b := i18n.T("Local branch ") + r.Local()
 	if r.Problem != "" {
 		a = r.Problem
-		b = "Проверить настройки и полноту клона"
+		b = i18n.T("Check settings and clone completeness")
 	}
 	if r.State == "unknown" && r.Problem == "" {
-		a = "Укажите предыдущий выпуск или выберите never"
+		a = i18n.T("Record the previous release or select never")
 	}
 	if overview {
-		title = "! Требует внимания"
+		title = i18n.T("! Needs attention")
 		a = p.Reasons[0].Message
 		b = p.Reasons[0].Action
 	}
 	if r.Pending() {
 		for _, c := range tracked(p) {
 			if c.Current() && c.Release.Target == r.Release.Target {
-				prefix := c.Title + " " + c.Last.Version + " выпущен"
+				prefix := f(i18n.T("%s released"), c.Title+" "+c.Last.Version)
 				if overview {
-					a = prefix + ". У " + r.Title + " осталось " + Commits(r.Count) + "."
+					a = f(i18n.T("%s. %s has %s pending."), prefix, r.Title, Commits(r.Count))
 					target := []rune(r.Release.Target)
 					if len(target) > 0 {
-						b = strings.ToUpper(string(target[0])) + string(target[1:]) + " · по локальным веткам " + r.Local()
+						b = strings.ToUpper(string(target[0])) + string(target[1:]) + i18n.T(" · local branches ") + r.Local()
 					}
 				} else {
-					title = "! Выпуск неполный"
-					a = prefix + " в " + c.Last.Released.In(v.now.Location()).Format("15:04") + ". " + r.Title + " ожидает выпуска."
+					title = i18n.T("! Partial release")
+					a = f(i18n.T("%s at %s. %s awaits release."), prefix, c.Last.Released.In(v.now.Location()).Format("15:04"), r.Title)
 					if !r.Last.Released.IsZero() {
 						d := r.Last.Released.In(v.now.Location())
-						b = f("Последний подтверждённый выпуск %s — %s от %d %s.", r.Title, r.Last.Version, d.Day(), strings.Fields("января февраля марта апреля мая июня июля августа сентября октября ноября декабря")[d.Month()-1])
+						b = f(i18n.T("Last confirmed release of %s: %s on %d %s."), r.Title, r.Last.Version, d.Day(), i18n.Month(d.Month(), true))
 					}
 				}
 				break
@@ -61,15 +62,15 @@ func (v *canvas) banner(p *Project, r Repo, y int, overview bool) {
 		}
 	}
 	if overview {
-		a = pair(a, "[Enter] Проверить →", v.w-4)
+		a = pair(a, i18n.T("[Enter] Review →"), v.w-4)
 		v.click(0, y, v.w, 4, "banner", 0, 0)
 	}
 	v.frame(0, y, v.w, title, []string{a, b}, signal(title))
 }
 func (v *canvas) overview(p *Project) {
 	v.status = pair("→ "+p.Next, p.Title, v.w)
-	v.help = "Esc Назад    Tab Блок    Enter Открыть    0 Проекты    ! Внимание    ? Справка"
-	v.put(6, 0, pair(p.Title, labels[p.Stage], v.w))
+	v.help = i18n.T("I Inbox") + "    " + i18n.T("Esc Back    Tab Block    Enter Open    0 Projects    ! Attention    ? Help")
+	v.put(6, 0, pair(p.Title, label(p.Stage), v.w))
 	v.put(7, 0, Safe(p.Body))
 	base := 9
 	wide := v.W >= 100
@@ -88,7 +89,7 @@ func (v *canvas) overview(p *Project) {
 		}
 	}
 	repos, docs, tasks, events := p.Active(), p.Docs(), p.Filter(""), feed(p, 0)
-	for b, title := range []string{"01 Репозитории", "02 Материалы", "03 Задачи", "04 Последние события"} {
+	for b, title := range []string{i18n.T("01 Repositories"), i18n.T("02 Resources"), i18n.T("03 Tasks"), i18n.T("04 Recent events")} {
 		block := b + 1
 		x, y := 0, base
 		if wide {
@@ -135,7 +136,7 @@ func (v *canvas) overview(p *Project) {
 				}
 			}
 			if count > 3 {
-				lines[4] = f("ещё %d репозиториев →", count-3)
+				lines[4] = f(i18n.T("%d more repositories →"), count-3)
 			}
 		case 2:
 			for i, d := range docs[:min(3, count)] {
@@ -155,25 +156,25 @@ func (v *canvas) overview(p *Project) {
 				lines[i] = pair(fit(typ, 5)+d.Title, s, n)
 			}
 			if count > 3 {
-				lines[4] = "ещё " + Number(count-3, "документ", "документа", "документов") + " →"
+				lines[4] = i18n.T("more: ") + i18n.Count(count-3, "document", "documents") + " →"
 			}
 		case 3:
 			for i, t := range tasks[:min(3, count)] {
 				lines[i] = pair(map[string]string{"doing": "● ", "todo": "○ ", "review": "◇ "}[t.Status]+t.Title, strings.ToUpper(t.ID), n)
 			}
 			lines[3] = dash(n)
-			lines[4] = "[3] Все задачи →"
+			lines[4] = i18n.T("[3] All tasks →")
 		case 4:
 			for i, e := range events[:min(4, count)] {
-				lines[i] = v.age(e.at, true) + "  " + sourceName[e.source] + " · " + e.obj
+				lines[i] = v.age(e.at, true) + "  " + sourceName(e.source) + " · " + e.obj
 				if e.source == "RELEASE" {
 					lines[i] += " " + e.detail
 				}
 			}
-			lines[4] = "[7] Вся история →"
+			lines[4] = i18n.T("[7] Full history →")
 		}
 		if count == 0 && block != 4 {
-			lines[0] = "[N] Добавить"
+			lines[0] = i18n.T("[N] Add")
 		}
 		color := border
 		if v.block == block {
@@ -204,10 +205,10 @@ func (v *canvas) overview(p *Project) {
 }
 func (v *canvas) releases(p *Project) {
 	a := tracked(p)
-	v.help = "Esc Назад    ↑↓ Выбор    Enter Подробнее    0 Проекты    ! Внимание    ? Справка"
+	v.help = i18n.T("Esc Back    ↑↓ Select    Enter Details    0 Projects    ! Attention    ? Help")
 	if len(a) == 0 {
-		v.put(7, 0, "Нет отслеживаемых репозиториев · 1 Обзор")
-		v.help = "Esc Назад   H История выпусков   ? Справка"
+		v.put(7, 0, i18n.T("No tracked repositories · 1 Overview"))
+		v.help = i18n.T("Esc Back   H Release history   ? Help")
 		return
 	}
 	r := a[min(v.row, len(a)-1)]
@@ -217,8 +218,8 @@ func (v *canvas) releases(p *Project) {
 			ok++
 		}
 	}
-	v.status = pair(f("%d / %d актуальны", ok, len(a)), "По локальным веткам "+r.Local(), v.w)
-	v.put(7, 0, pair("СОСТОЯНИЕ ВЫПУСКОВ", r.Release.Target, v.w))
+	v.status = pair(f(i18n.T("%d / %d current"), ok, len(a)), i18n.T("Local branches ")+r.Local(), v.w)
+	v.put(7, 0, pair(i18n.T("RELEASE STATUS"), r.Release.Target, v.w))
 	y, step, limit := 14, 2, 3
 	if v.H >= 32 {
 		v.banner(p, r, 9, false)
@@ -235,9 +236,9 @@ func (v *canvas) releases(p *Project) {
 		}
 		return fit(a, 25) + fit(b, 18) + fit(c, 18) + fit(d, 23) + e
 	}
-	v.put(y, 0, fit("Репозиторий", 27)+fit("Релиз", 18)+fit("Ветка", 18)+fit("Изменения", 23)+"Статус")
+	v.put(y, 0, fit(i18n.T("Repository"), 27)+fit(i18n.T("Release"), 18)+fit(i18n.T("Branch"), 18)+fit(i18n.T("Changes"), 23)+i18n.T("Status"))
 	if v.w < 105 {
-		v.put(y, 0, fit(fit("Репозиторий", 22)+fit("Релиз", 14)+fit("Ветка", 14)+"Статус", v.w))
+		v.put(y, 0, fit(fit(i18n.T("Repository"), 22)+fit(i18n.T("Release"), 14)+fit(i18n.T("Branch"), 14)+i18n.T("Status"), v.w))
 	}
 	v.put(y+1, 0, dash(v.w))
 	start := window(v.row, len(a), limit)
@@ -259,10 +260,10 @@ func (v *canvas) releases(p *Project) {
 	lines := make([]string, max(1, min(6, v.H-7-y)))
 	lines[0] = state(r) + " · " + r.Release.Criterion
 	if r.State == "unknown" && r.Problem == "" {
-		lines[0] += " · укажите последний выпуск"
+		lines[0] += i18n.T(" · record the latest release")
 	}
 	if r.Count > 0 && r.Last.SHA != "" {
-		lines[0] = f("%s .. %s   /   %s   +%d −%d", r.Prefix(r.Last.SHA), r.Prefix(r.Tip), Number(r.Files, "файл", "файла", "файлов"), r.Plus, r.Minus)
+		lines[0] = f("%s .. %s   /   %s   +%d −%d", r.Prefix(r.Last.SHA), r.Prefix(r.Tip), i18n.Count(r.Files, "file", "files"), r.Plus, r.Minus)
 		if len(lines) > 1 {
 			lines[1] = dash(v.w - 4)
 			for i, c := range r.Changes[:min(len(r.Changes), len(lines)-2)] {
@@ -271,17 +272,24 @@ func (v *canvas) releases(p *Project) {
 		}
 	}
 	v.frame(0, y, v.w, r.Title+" · "+r.Release.Target+" → "+r.Local(), lines, border)
-	v.put(v.H-5, 0, "[R] Зафиксировать выпуск    [H] История выпусков")
-	v.action(v.H-5, "[R] Зафиксировать выпуск", "r")
-	v.action(v.H-5, "[H] История выпусков", "h")
+	v.put(v.H-5, 0, i18n.T("[R] Record release")+"    "+i18n.T("[H] Release history"))
+	v.action(v.H-5, i18n.T("[R] Record release"), "r")
+	v.action(v.H-5, i18n.T("[H] Release history"), "h")
 }
 func taskBody(p *Project, t Task) []string {
 	s := strings.ReplaceAll(t.Body, "\r\n", "\n")
-	s = strings.ReplaceAll(s, "## Приёмка\n\n", "Критерии готовности\n")
-	s = strings.ReplaceAll(s, "- [", "[")
+	lines := strings.Split(s, "\n")
+	for i, heading := range CriteriaLines(lines) {
+		if heading {
+			lines[i] = i18n.T("Acceptance criteria")
+		} else {
+			lines[i] = strings.Replace(lines[i], "- [", "[", 1)
+		}
+	}
+	s = strings.Join(lines, "\n")
 	docs := slicesNames(p, t.Resources)
 	if len(docs) > 0 {
-		s += "\n\nМатериалы · " + strings.Join(docs, ", ")
+		s += i18n.T("\n\nResources · ") + strings.Join(docs, ", ")
 	}
 	return strings.Split(s, "\n")
 }
@@ -299,17 +307,16 @@ func slicesNames(p *Project, ids []string) []string {
 func (v *canvas) tasks(p *Project) {
 	a := p.Filter(v.taskFilter)
 	n := len(a)
-	filter := labels[v.taskFilter]
+	filter := label(v.taskFilter)
 	if v.taskFilter == "" {
-		filter = "открытые"
+		filter = i18n.T("open")
 	}
-	v.put(7, 0, pair(f("ЗАДАЧИ  %d открытых", len(p.Filter(""))), "[F] Статус: "+filter+"     [N] Создать", v.w))
+	v.put(7, 0, pair(f(i18n.T("TASKS  %d open"), len(p.Filter(""))), i18n.T("[F] Status: ")+filter+"     "+i18n.T("[N] Create"), v.w))
 	v.action(7, "[F]", "f")
-	v.action(7, "[N] Создать", "n")
-	v.help = "Esc Назад    ↑↓ Выбор    0 Проекты    ! Внимание    ? Справка"
+	v.action(7, i18n.T("[N] Create"), "n")
+	v.help = i18n.T("A Agent") + "    " + i18n.T("K Board    F Filter    N Create    Esc Back    ? Help")
 	if n == 0 {
-		v.put(10, 0, "Нет задач · N Создать")
-		v.help = "Esc Назад   N Создать   F Статус   ? Справка"
+		v.put(10, 0, i18n.T("No tasks · N Create"))
 		return
 	}
 	cols := func(id, name, status, priority, repos string) string {
@@ -318,13 +325,13 @@ func (v *canvas) tasks(p *Project) {
 		}
 		return fit(id, 11) + fit(name, 50) + fit(status, 17) + fit(priority, 15) + repos
 	}
-	v.put(9, 0, "  "+cols("ID", "Задача", "Статус", "Приоритет", "Репозитории"))
+	v.put(9, 0, "  "+cols("ID", i18n.T("Task"), i18n.T("Status"), i18n.T("Priority"), i18n.T("Repositories")))
 	v.put(10, 0, dash(v.w))
 	size := min(7, v.H-21)
 	start := window(v.row, n, size)
 	for i := start; i < min(n, start+size); i++ {
 		t := a[i]
-		v.table(11+i-start, cols(strings.ToUpper(t.ID), t.Title, labels[t.Status], labels[t.Priority], strings.Join(t.Repositories, ", ")), i)
+		v.table(11+i-start, cols(strings.ToUpper(t.ID), t.Title, label(t.Status), label(t.Priority), strings.Join(t.Repositories, ", ")), i)
 	}
 	t := a[min(n-1, v.row)]
 	id := strings.ToUpper(t.ID)
@@ -335,40 +342,44 @@ func (v *canvas) tasks(p *Project) {
 	lines := make([]string, min(8, v.H-7-y))
 	copy(lines, taskBody(p, t))
 	v.frame(0, y, v.w, id+" · "+t.Title, lines, border)
-	v.put(v.H-5, 0, "[Enter] Открыть     [E] Изменить     [M] Сменить статус")
-	v.action(v.H-5, "[Enter] Открыть", "enter")
-	v.action(v.H-5, "[E] Изменить", "e")
-	v.action(v.H-5, "[M] Сменить статус", "m")
-	v.status = pair(id+" · "+labels[t.Status], f("%d / %d", v.row+1, n), v.w)
+	v.put(v.H-5, 0, strings.Join([]string{i18n.T("[Enter] Open"), i18n.T("[E] Edit"), i18n.T("[M] Change status")}, "     "))
+	v.action(v.H-5, i18n.T("[Enter] Open"), "enter")
+	v.action(v.H-5, i18n.T("[E] Edit"), "e")
+	v.action(v.H-5, i18n.T("[M] Change status"), "m")
+	v.status = pair(id+" · "+label(t.Status), f("%d / %d", v.row+1, n), v.w)
 }
 func (v *canvas) history(p *Project) {
 	a := feed(p, v.source)
 	n := len(a)
-	month := strings.Fields("Январь Февраль Март Апрель Май Июнь Июль Август Сентябрь Октябрь Ноябрь Декабрь")[v.now.Month()-1]
-	v.put(7, 0, pair("ИСТОРИЯ ПРОЕКТА", month+v.now.Format(" 2006"), v.w))
+	month := i18n.Month(v.now.Month(), false)
+	v.put(7, 0, pair(i18n.T("PROJECT HISTORY"), month+v.now.Format(" 2006"), v.w))
 	x := 0
-	for i, s := range sources {
+	for i, s := range sources() {
+		s = fit(s, min(width(s), v.w/len(sources())-3))
 		if i == v.source {
 			s = "▸ " + s
 			v.paint(9, x, width(s), accent, selection, true)
 		}
 		v.put(9, x, s)
 		v.click(x, 9, width(s), 1, "source", i, -1)
-		x += width(s) + 4
+		x += width(s) + 2
 	}
-	v.help = "Esc Назад    ←→ Источник    ↑↓ Событие    0 Проекты    ! Внимание    ? Справка"
+	v.help = i18n.T("Esc Back    ←→ Source    ↑↓ Event    0 Projects    ! Attention    ? Help")
+	if v.source == 4 {
+		v.help = i18n.T("N New decision") + "    " + v.help
+	}
 	if n == 0 {
-		v.put(12, 0, "Событий нет")
+		v.put(12, 0, i18n.T("No events"))
 		return
 	}
 	cols := func(a, b, c, d string) string { return fit(a, 12) + fit(b, 13) + fit(c, 19) + d }
-	v.put(11, 0, "  "+cols("Время", "Источник", "Объект", "Событие"))
+	v.put(11, 0, "  "+cols(i18n.T("Time"), i18n.T("Source"), i18n.T("Object"), i18n.T("Event")))
 	v.put(12, 0, dash(v.w))
 	size := min(7, v.H-22)
 	start := window(v.row, n, size)
 	for i := start; i < min(start+size, n); i++ {
 		e := a[i]
-		v.table(13+i-start, cols(v.age(e.at, true), e.source, e.obj, e.msg), i)
+		v.table(13+i-start, cols(v.age(e.at, true), strings.ToUpper(sourceName(e.source)), e.obj, e.msg), i)
 	}
 	e := a[min(v.row, n-1)]
 	y := 15 + size
@@ -377,20 +388,20 @@ func (v *canvas) history(p *Project) {
 	}
 	lines := make([]string, min(6, v.H-5-y))
 	lines[0] = e.detail
-	action := "объект"
+	action := i18n.T("object")
 	if e.source == "GIT" {
 		lines[0] = p.Repo(e.id).Prefix(e.detail) + "   " + e.msg
-		action = "коммит"
+		action = i18n.T("commit")
 	}
 	lines[1] = e.at.In(v.now.Location()).Format("02.01.2006 15:04") + " · " + e.branch
 	if len(lines) > 3 {
-		lines[3] = "[Enter] Открыть " + action
+		lines[3] = i18n.T("[Enter] Open ") + action
 	}
-	v.frame(0, y, v.w, sourceName[e.source]+" · "+e.obj, lines, border)
+	v.frame(0, y, v.w, sourceName(e.source)+" · "+e.obj, lines, border)
 	v.action(y+4, "[Enter]", "enter")
-	label := sources[v.source]
+	label := sources()[v.source]
 	if v.source == 0 {
-		label += " источники"
+		label = i18n.T("All sources")
 	}
 	v.status = pair(label, f("%d / %d", v.row+1, n), v.w)
 }

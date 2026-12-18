@@ -1,41 +1,82 @@
-# ProjectHub 0.1.0
+# ProjectHub 0.2.0
 
-Локальный каталог проектов, материалов, задач и фактических выпусков. Русский терминальный интерфейс и CLI читают одни и те же Markdown-файлы. Минимальный размер окна — 80×24, для сетки из трёх колонок удобно 120×36. Сборка требует Go из `go.mod`, для проверки репозиториев нужен системный Git. CGO для приложения не требуется.
+ProjectHub is a local catalog of projects, resources, tasks and actual releases. The TUI and CLI use the same Markdown files and default to English. Use a terminal at least 80×24, or 120×36 for a three-column grid. Building requires the Go version in `go.mod`. Repository checks require Git on PATH. The application builds without CGO.
 
 ```sh
 go build ./cmd/phub
 ./phub --help
-./phub --home /абсолютный/путь/к/каталогу init
-./phub --home /абсолютный/путь/к/каталогу
+./phub --home /absolute/path/to/workspace init
+./phub --home /absolute/path/to/workspace
 ```
 
-В Windows Terminal используйте `.\phub.exe` и локальные пути Windows. Без `--home` применяется `PHUB_HOME`, затем `~/.projecthub`. При первом запуске без `init` выберите подтверждение клавишами Tab, Enter. Новый каталог пуст. Нажмите N, чтобы создать первый проект. Храните каталог отдельно от подключаемых рабочих копий. `init` можно повторять.
+In Windows Terminal use `.\phub.exe` and Windows paths. Without `--home`, ProjectHub uses `PHUB_HOME`, then `~/.projecthub`. If you skip `init`, press Tab and Enter to confirm creation at startup. Press N to add the first project to the empty workspace. Keep it separate from linked working trees. You can safely repeat `init`.
 
-## Как работать
+## Settings and language packs
 
-* **Каталог.** N — создать проект, E — изменить. Для архивации задайте `stage: archived`, для восстановления откройте F → Архив и измените этап. `/` — живой поиск, Esc отменяет ввод. Стрелки, Home/End и PgUp/PgDn перемещают выделение. Tab переключает сетку и список при ширине от 90. Enter открывает проект, Q завершает программу.
-* **Настройки S.** В корнях задайте по строке `code=/абсолютный/путь` или `docs=C:\Documents`. Тогда путь `root://code/service` разрешается относительно корня `code`. Допустимы абсолютные пути. Имя машины определяется `PHUB_MACHINE` или hostname; его показывают `?` и `doctor`. В S также доступна диагностика.
-* **Проект.** 1 — обзор, 2 — релизы, 3 — задачи, 7 — история. 0 — каталог, Esc — назад. Tab и Shift+Tab обходят блоки обзора. В репозиториях и материалах N добавляет запись, E редактирует, Enter открывает подробности, O вызывает системный обработчик, D отвязывает с подтверждением. История и файлы сохраняются. L в репозитории загружает полный список коммитов. Стрелки ←/→ фильтруют историю.
-* **Задачи.** N, E, M — создать, изменить, сменить статус. F — фильтр, в том числе идеи, готовые и архив. Открытые: `todo`, `doing`, `review`. В форме Ctrl+G и Ctrl+D добавляют или убирают привязки репозиториев и материалов. В Markdown используйте `## Приёмка`, `- [ ]` и `- [x]`. В многострочном поле Enter добавляет строку.
-* **Формы.** Tab и Shift+Tab — поля и кнопки. Ctrl+S проверяет ввод и сохраняет; для выпуска открывает подтверждение. Esc — отмена. Если файл изменился снаружи, черновик остаётся в форме. Скопируйте нужные правки перед выходом, перечитайте каталог через Ctrl+R и примените их заново.
-* **Состояние.** `!` открывает причины, Enter ведёт к объекту. `?` — справка, T — тёмная, светлая и монохромная темы сеанса. `NO_COLOR` отключает цвет. R в каталоге и Ctrl+R на страницах перечитывают данные. Автопроверка — раз в минуту при открытом приложении, до четырёх процессов Git, по 10 секунд на процесс.
+Press **S → Language packs**, select Russian (`ru`) and press Enter to switch immediately. Select English (`en`) to switch back. The build includes [ru.yaml](internal/i18n/packs/ru.yaml). The language also applies to subsequent CLI runs. Commands, JSON keys, stored status values and user content stay unchanged.
 
-## Проверка выпуска
+**Settings** includes **Theme** (`dark`, `light`, `mono`), **Catalog view** (`grid`, `list`) and **Refresh interval** (5–86400 seconds, 0 disables automatic checks). Preferences are saved in `settings.md` under `--home`. Defaults: `en`, `dark`, `grid`, 60 seconds. T and Tab change the view for the current session.
 
-1. Откройте проект, нажмите 2 и выберите репозиторий.
-2. Нажмите R, укажите версию, SHA и время выпуска. Ctrl+G подставляет вершину наблюдаемой ветки. Ctrl+S открывает проверку. По умолчанию выбран возврат. Для подтверждения нажмите Tab, Enter.
-3. В релизах H показывает журнал. V на ошибочном факте требует причину и подтверждение. Отмена создаёт отдельную запись `release_void`. Для реального отката запишите новый выпуск с фактическим SHA.
+To add a language without rebuilding, save a UTF-8 file such as `de.yaml`:
 
-При подключении репозитория задайте локальную ветку `refs/heads/main`, контроль `yes` или `no`, цель (обычно `production`) и критерий `deploy`, `package` либо `tag`. Если выпусков ещё не было, впишите `never`. Пустое поле без подтверждений означает «Нет данных». Для уже выпущенного компонента укажите известный SHA и время через 2 → R. Версия и время относятся к состоявшемуся выпуску. **Подтверждение не запускает деплой.**
+```yaml
+code: de
+name: Deutsch
+plural: simple
+messages:
+  "Settings": "Einstellungen"
+  "[S] Settings": "[S] Einstellungen"
+  "Language packs": "Sprachpakete"
+```
 
-Сравнение учитывает все отслеживаемые файлы, включая документацию. Изменения рабочей копии отмечаются отдельно. Сравнивается локальная наблюдаемая ветка даже при другой ветке HEAD. После revert с совпадением деревьев состояние `equivalent`. Неполный выпуск — эвристика по репозиториям с одной целью. Она не устанавливает, какие компоненты планировалось выпускать вместе. Программа не выполняет fetch, checkout, commit или push. При отсутствии Git карточки и задачи доступны, проверка подключённых репозиториев выдаёт диагностику. Репозитории с локальными фильтрами `clean`/`process` пропускаются из соображений безопасности. Содержимое подмодулей отдельно не сканируется.
+Under **Language packs → Install from file**, enter the absolute path, press Ctrl+S and select the language. Alternatively, copy the file to `languages/` in the workspace and choose **Reload packs**. Installation preserves existing files. Replace files manually to update them. To remove a pack, switch languages, delete the file and reload.
+
+The filename stem must match `code` (e.g. `de` or `pt-br`). `en` and `ru` are reserved. Maximum size: 1 MiB. Use the English keys in `ru.yaml`. Preserve spaces, newline counts and the order of `%s`, `%d`, `%v`, `%w` placeholders. `simple` distinguishes one from other numbers; `slavic` also supports `.few` forms and number endings. Missing translations fall back to English. Load errors appear in **S → Diagnostics** and on CLI stderr.
+
+## Controls
+
+* **Catalog.** N creates a project, E edits it. Set `stage: archived` to archive. To restore, choose F → Archived and change the stage. `/` starts live search, Esc cancels. Navigate with arrows, Home/End and PgUp/PgDn. Tab switches grid/list at widths of 90 or more. Enter opens a project, Q quits.
+* **Settings (S).** Under Machine roots, enter one mapping per line, e.g. `code=/absolute/path` or `docs=C:\Documents`. `root://code/service` resolves under `code`. Absolute paths also work. `?` and `doctor` show the machine ID from `PHUB_MACHINE` or the hostname. S also opens diagnostics.
+* **Project.** 1 overview, 2 releases, 3 tasks, 4 agent, 7 history. 0 returns to the catalog, Esc goes back. Tab and Shift+Tab move between overview sections. For repositories and resources, N adds, E edits, Enter shows details, O opens the system handler and D unlinks after confirmation. Files and history remain intact. L loads the full commit list for a repository. Use ←/→ to filter history.
+* **Tasks.** N creates, E edits, M changes status. F filters, including ideas, completed and archived tasks. Open statuses: `todo`, `doing`, `review`. In the form Ctrl+G and Ctrl+D toggle repository and resource links. Use `## Acceptance Criteria`, `- [ ]` and `- [x]` in Markdown. Legacy Russian acceptance headings are recognized in every interface language. Enter inserts a newline in multiline fields.
+* **Forms.** Tab and Shift+Tab move between fields and buttons. Ctrl+S validates and saves, or opens release confirmation. Esc cancels. After an external edit, the form retains your draft. Copy your changes before leaving, reload with Ctrl+R and reapply them.
+* **Status.** `!` shows issues; Enter jumps to the object. `?` opens help. T cycles dark, light and monochrome themes. `NO_COLOR` disables color. R in the catalog and Ctrl+R on project pages reload data. Automatic checks run every minute by default, with up to four concurrent Git processes and a 10-second timeout per process.
+
+## From Inbox to review
+
+1. Press **I** in the catalog or overview, then **N**. Enter an idea and save with Ctrl+S. You can start with zero projects. Reopen Inbox, search with `/` and Ctrl+S, or press Enter on an idea to inspect, edit, archive, assign it as an idea, convert it to a task or create a project. Confirm the destination with Tab, Enter. A converted item retains its target link and leaves the active Inbox.
+2. In a project press **3**, then **K** to switch between list and board. Each project remembers its view for the session. The board starts with all non-archived statuses. Move with arrows, change columns with Shift+Left/Right, or use M for status and position. At 80 columns, navigate one column at a time. F filters each view. Archived tasks are available in the list.
+3. Use **E** to enter an optional deadline and reminder independently. Use local `YYYY-MM-DD HH:MM` or RFC 3339 with an offset for ambiguous times. Times are stored in UTC. Open **!** or task details, then **R** to edit, snooze for ten minutes or dismiss an occurrence. Deadlines stay visible after dismissal. Checks run while ProjectHub is open, including when automatic Git refresh is off. Completed and archived tasks suppress alerts.
+4. In task details **D** opens linked decisions and **H** opens agent runs. In **7 → Decisions**, N records a decision. Enter opens it, S records a replacement, P follows the predecessor and T opens a linked task. Esc returns. The timeline also includes Git activity, releases, task transitions and agent runs.
+
+### Optional OpenCode handoff
+
+Press **A** on a task or **4** in a project. Use ↑/↓ and Enter to choose the repository, launch mode, template, template language and individual references. A star indicates a linked suggestion. Only checked references contribute paths. Use a file path for an Obsidian note, or a vault directory and a relative note name. Directories and URLs cannot be attached. External files can require additional permissions. PDF support depends on the tool.
+
+* **E** edits the prompt, **G** regenerates it, **P** previews and **C** copies. If the clipboard is unavailable, select the text in the read-only dialog. These actions work without Git or OpenCode. Escape closes the draft without changing the task.
+* Built-in implementation, planning and review instructions default to English independently of the UI. Add plain UTF-8 templates under `templates/<id>.md` (up to 1 MiB). Use `{{task}}` for the project and task including the original Markdown, `{{paths}}` for selected paths. Missing sections are appended. Templates do not evaluate expressions.
+* **Copy only** is the default. **Interactive** starts `opencode` in the selected directory; copy with C first, then paste in OpenCode. **Foreground command** sends the prompt to `opencode run` on stdin. Use a CLI supporting piped input. Press Esc to cancel the foreground process. If the CLI does not support this transport, use copy only. ProjectHub never enables automatic permission approval.
+* **L** shows the directory, branch, selected paths and final prompt for execution. Scroll with ↑/↓. Tab, Enter confirms. **OpenCode can edit files and send context to its configured provider.** The checklist controls prompt references. The external tool retains its own filesystem access, configuration, permissions and logging. Use trusted workspaces and review sensitive text before launching.
+* On return, compare HEAD and dirty file counts. Concurrent edits may contribute. A successful process exit offers **R** to move the task to review. ProjectHub never automatically marks it done, records a release or deploys. An unfinished run is shown as unverified and is never restarted automatically.
+
+## Checking releases
+
+1. Open a project, press 2 and select a repository.
+2. Press R and enter the version, SHA and release time. Ctrl+G inserts the tracked branch tip. Ctrl+S opens review with Back selected. Press Tab, Enter to confirm.
+3. H opens release history. Press V on a mistaken record, enter a reason and confirm. This appends a `release_void` event. For an actual rollback, record a new release with the deployed SHA.
+
+When linking a repository, specify a local branch such as `refs/heads/main`, tracking (`yes` or `no`), a target (usually `production`) and a criterion (`deploy`, `package` or `tag`). Enter `never` if nothing has shipped. A blank field without records means unknown. For an existing release enter the known SHA and time via 2 → R. Use the actual version and release time. **Confirmation does not deploy anything.**
+
+Comparison includes all tracked files, including documentation. Working tree changes appear separately. ProjectHub checks the tracked local branch even when HEAD points elsewhere. A revert that restores the released tree produces `equivalent`. Partial release detection groups repositories by target; it cannot infer which components were intended to ship together. ProjectHub never runs fetch, checkout, commit or push. Without Git, cards and tasks remain available and linked repositories report diagnostics. Checks skip repositories with local `clean`/`process` filters for safety. Submodule contents are not scanned separately.
 
 ## CLI
 
-Глобальный `--home DIR` ставится перед командой. Полная справка: `phub --help`. Подставьте свои значения параметров:
+Place `--home DIR` before the command. See `phub --help`. Substitute your own values:
 
 ```sh
 phub doctor
+phub idea "Review retry behavior"
+phub idea --project PROJECT_ID "Clarify timeout handling"
 phub check --json
 phub check --project PROJECT_ID
 phub release history --project PROJECT_ID --repo REPO_ID --json
@@ -43,15 +84,19 @@ phub release record --project PROJECT_ID --repo REPO_ID --target TARGET --versio
 phub release void --project PROJECT_ID --id RELEASE_ID --reason TEXT --confirm
 ```
 
-`record` принимает также `--evidence https://…`. Сокращённый SHA разрешается в единственный объект commit и сохраняется полностью. Время — RFC 3339. Сравнение выбирает максимальный `released_at` по репозиторию, цели и критерию. Повтор факта безопасен, конфликт времени при разных SHA виден в диагностике. `record` и `void` требуют `--confirm`. Коды `check`: 0 — причин нет, 1 — требуется внимание, включая отсутствие базы выпуска, 2 — ошибка или неполный снимок. JSON в stdout содержит `schema`, `checked_at`, `projects`, `diagnostics`; ошибки идут в stderr. Для остальных команд 0 означает успех.
+`record` also accepts `--evidence https://…`. An abbreviated SHA must resolve to one commit and is stored in full. Times use RFC 3339. Comparison selects the latest `released_at` for each repository, target and criterion. Repeating a record is safe. Different SHAs at the same time produce a diagnostic. Both `record` and `void` require `--confirm`.
 
-## Хранение и перенос
+`check` exits with 0 for no issues, 1 for attention required (including missing release baselines), 2 for errors or an incomplete snapshot. JSON on stdout includes `schema`, `checked_at`, `projects`, `diagnostics`. Errors go to stderr. Other commands return 0 on success.
 
-Первая схема — `schema: 1`. Миграция при первом запуске не нужна. Файлы `workspace.md`, `machines/<id>.md`, `projects/<id>/project.md`, `tasks/*.md`, `releases/*.md` содержат YAML и произвольное тело Markdown. Вложенные каталоги задач и выпусков находятся внутри проекта. ID генерируются как UUID; переименование заголовка не меняет путь. Переносите весь каталог при закрытом приложении, затем настройте корни на другой машине и выполните `doctor`. Неизвестные схемы исправляются вручную из проверенной резервной копии. Не храните в полях секреты.
+## Storage and portability
 
-Запись защищена краткой блокировкой `.phub-lock`, проверкой SHA-256 исходного документа, записью временного файла, `Sync` и заменой в том же каталоге через `os.Root`. Единой транзакции для нескольких документов нет. Внешние редакторы могут игнорировать блокировку. После аварийного завершения удаляйте оставшийся пустой каталог блокировки только убедившись, что приложения и CLI закрыты. Сетевые файловые системы с другой семантикой замены не проверялись.
+The format remains `schema: 1` and needs no first-run migration. `workspace.md`, `settings.md`, `machines/<id>.md`, `inbox/*.md`, `projects/<id>/project.md` and each project's `tasks/*.md`, `releases/*.md`, `decisions/*.md` and `events/*.md` contain YAML front matter and a free-form Markdown body. Tasks can include `rank`, `origin`, `due_at`, `remind_at` and notification state. Run records contain IDs, timestamps, mode, outcome, exit code and Git observations. ProjectHub does not store prompts, transcripts, environment variables or selected document contents in run records. Generated UUIDs keep paths stable across title changes. Close the application, copy the entire workspace, configure roots on the new machine and run `doctor`. Restore unknown schemas manually from a verified backup. Keep secrets out of fields.
 
-## Проверки и кадры
+Writes use a short `.phub-lock`, a SHA-256 check of the original document, a temporary file, `Sync` and same-directory replacement through `os.Root`. Each document is written independently. External editors can ignore the lock. After a crash remove an empty stale lock directory only after verifying that all app and CLI processes have stopped. Network filesystems with different replacement semantics are untested.
+
+Multi-file changes write a private `.phub-pending` recovery record containing the expected versions and intended documents. A scan or subsequent write completes known partial changes. If an external edit conflicts, back up the workspace including the marker. Restore the expected files and rescan, or move the marker aside and reconcile both versions manually. Never publish recovery records.
+
+## Tests and screenshots
 
 ```sh
 go mod tidy
@@ -59,19 +104,20 @@ go vet ./...
 go test ./...
 go test -race ./...
 go test -v -count=1 ./internal/cli -run TestPartialReleaseLifecycle
+go test -count=1 ./internal/tui -run 'TestBoard|TestReminderClock|TestDecisionTimeline|TestPromptSelection|TestAgentReturn|TestWorkflowFrames'
 PHUB_SNAPSHOTS="$PWD/snapshots" go test -count=1 ./internal/tui -run '^TestFrames$'
 ```
 
-PowerShell: `$env:PHUB_SNAPSHOTS="$PWD\snapshots"` и `go test -count=1 ./internal/tui -run TestFrames`. Для ANSI включите поддержку цвета и уберите `NO_COLOR`. `*.txt` и `*.ansi` берутся из реального `View` на записях, созданных тестом. Для проверки гонок нужен C-компилятор на хосте. CI запускает vet, тесты и сборку без CGO на Linux, Windows и macOS.
+PowerShell: `$env:PHUB_SNAPSHOTS="$PWD\snapshots"` then `go test -count=1 ./internal/tui -run TestFrames`. Enable color and unset `NO_COLOR` for ANSI. `*.txt` and `*.ansi` come from the real `View` using test-created records. Race checks require a host C compiler. CI runs vet, tests and CGO-free builds on Linux, Windows and macOS.
 
-| Приёмка | Что проверить |
+| Acceptance | Coverage |
 |---|---|
-| A01, A03 | `TestCreateAndConflict`, `TestMetadataAndConflict`, `TestNestedUnknownAndConcurrentWriters`: создание, перезапуск, тело, CRLF, конфликт |
-| A02, A08 | `TestExternalMaterials`, `TestOpen`, `TestBrokenSiblingAndEscape`, `TestUI07`: обработчик с подменой запуска, отвязка, ошибочные документы, корни и поколения |
-| A04, A10 | `TestPartialReleaseLifecycle`: два Git в `t.TempDir`, CLI и TUI, повторное чтение, W3 до подтверждения W2, сравнение HEAD, refs, индекса, файлов и статуса |
-| A05–A07 | `TestGitStates`, `TestPorcelain`, `TestClassify`, `TestGroups`, `TestConcurrentRecord`, `TestFactsAndArguments`: ветки, revert, shallow, неверный SHA, дубликаты и отмена |
-| A09, UI01–UI03 | `TestFrames`, `TestDialogAndEmptySnapshots`, `TestUI02`, `TestUI03`: геометрия, цвета, размеры и Unicode |
-| UI04–UI07 | `TestRecordFromTUI`, `TestUI05And06`, `TestUI07`: подтверждение, клавиатура, мышь, фильтры, resize, пустые состояния |
-| UI08 | В PTY в каталоге с отслеживаемым репозиторием пройти Enter → 2 → R → Esc → 3 → 7 → ! → Esc → 0 → Q. Проверить курсор, ввод и восстановление экрана. Повторить создание проекта и задачи в отдельном каталоге на 80×24 |
+| A01, A03 | `TestCreateAndConflict`, `TestMetadataAndConflict`, `TestNestedUnknownAndConcurrentWriters`: creation, restart, body, CRLF, conflicts |
+| A02, A08 | `TestExternalMaterials`, `TestOpen`, `TestBrokenSiblingAndEscape`, `TestUI07`: mocked launch, unlinking, invalid documents, roots and generations |
+| A04, A10 | `TestPartialReleaseLifecycle`: two temporary Git repositories, CLI and TUI, reload, W3 before confirming W2, HEAD, refs, index, files and status comparisons |
+| A05–A07 | `TestGitStates`, `TestPorcelain`, `TestClassify`, `TestGroups`, `TestConcurrentRecord`, `TestFactsAndArguments`: branches, revert, shallow clones, invalid SHA, duplicates and voids |
+| A09, UI01–UI03 | `TestFrames`, `TestDialogAndEmptySnapshots`, `TestUI02`, `TestUI03`: geometry, colors, sizes and Unicode |
+| UI04–UI07 | `TestRecordFromTUI`, `TestUI05And06`, `TestUI07`: confirmation, keyboard, mouse, filters, resizing and empty states |
+| UI08 | In a PTY with a tracked repository try Enter → 2 → R → Esc → 3 → 7 → ! → Esc → 0 → Q. Check cursor, input and screen restoration. Repeat project and task creation in a separate workspace at 80×24. |
 
-**Ручная проверка внешних программ на каждой ОС.** В тестовом каталоге подключите внешний `План.md`, `Мой файл.pdf`, папку, URL HTTPS и заметку Obsidian с пробелами и `&` в названии. Откройте каждый через Enter → O. Linux использует `xdg-open`, macOS — `open`, Windows — `ShellExecuteW`. Сверьте выбранный файл/заметку. При отсутствии обработчика проверьте доступность адреса в деталях. Отвяжите материал через D, подтвердите и проверьте сохранность оригинала. Для безопасности открытие файлов ограничено распространёнными форматами документов и изображений; список приведён в `internal/platform/resources.go`.
+**Manual external application checks on each OS.** In a test workspace link an external `Plan.md`, `My file.pdf`, folder, HTTPS URL and Obsidian note with spaces and `&` in its name. Open each via Enter → O. Linux uses `xdg-open`, macOS uses `open`, Windows uses `ShellExecuteW`. Verify the selected file or note. If no handler exists, check that details show the address. Unlink with D, confirm and verify that the original remains intact. For safety, automatic file opening is limited to common document and image formats listed in `internal/platform/resources.go`.

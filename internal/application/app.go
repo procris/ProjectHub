@@ -5,6 +5,7 @@ import (
 	"errors"
 	. "example.com/projecthub/internal/domain"
 	"example.com/projecthub/internal/gitcli"
+	"example.com/projecthub/internal/i18n"
 	"example.com/projecthub/internal/platform"
 	"example.com/projecthub/internal/storage/markdown"
 	"fmt"
@@ -17,7 +18,30 @@ import (
 	"time"
 )
 
-type App struct{ markdown.Store }
+type App struct {
+	markdown.Store
+	Config         Settings
+	Packs          []i18n.Pack
+	ConfigProblems []string
+}
+
+func (a *App) Configure() {
+	a.LoadConfig()
+	a.ApplyLanguage()
+}
+func (a *App) LoadConfig() {
+	cfg, err := a.Settings()
+	a.Config = cfg
+	a.Packs, a.ConfigProblems = i18n.Load(a.Home)
+	if err != nil {
+		a.ConfigProblems = append(a.ConfigProblems, err.Error())
+	}
+}
+func (a *App) ApplyLanguage() {
+	if err := i18n.Select(a.Packs, a.Config.Language); err != nil {
+		a.ConfigProblems = append(a.ConfigProblems, err.Error())
+	}
+}
 
 func New(home string) (App, error) {
 	if home == "" {
@@ -45,14 +69,18 @@ func New(home string) (App, error) {
 		}
 	}
 	if !ID(machine) {
-		return App{}, errors.New("недопустимый PHUB_MACHINE")
+		return App{}, errors.New(i18n.T("Invalid PHUB_MACHINE"))
 	}
-	return App{markdown.Store{Home: home, Machine: machine}}, nil
+	return App{Store: markdown.Store{Home: home, Machine: machine}, Config: DefaultSettings()}, nil
 }
 func (a App) Scan(ctx context.Context, only string) Catalog {
+	err := a.Recover()
 	c := a.Load()
+	if err != nil {
+		c.Diagnostics = append(c.Diagnostics, err.Error())
+	}
 	if c.Missing {
-		c.Diagnostics = append(c.Diagnostics, "Каталог не инициализирован: phub init")
+		c.Diagnostics = append(c.Diagnostics, i18n.T("Workspace not initialized: phub init"))
 	}
 	if only != "" {
 		p := c.Find(only)
@@ -60,7 +88,7 @@ func (a App) Scan(ctx context.Context, only string) Catalog {
 		if p != nil {
 			c.Projects = []*Project{p}
 		} else {
-			c.Diagnostics = append(c.Diagnostics, "Проект не найден: "+Safe(only))
+			c.Diagnostics = append(c.Diagnostics, i18n.T("Project not found: ")+Safe(only))
 		}
 	}
 	var wg sync.WaitGroup
@@ -74,7 +102,7 @@ func (a App) Scan(ctx context.Context, only string) Catalog {
 			dir, e := platform.Resolve(r.Path, c.Machine.Roots)
 			r.Dir = dir
 			if e == nil && seen[dir] {
-				e = errors.New("повторная привязка рабочего дерева")
+				e = errors.New(i18n.T("Working tree already linked"))
 			}
 			if e != nil {
 				r.Problem = Safe(e.Error())
@@ -94,13 +122,13 @@ func (a App) Scan(ctx context.Context, only string) Catalog {
 			d.Address = addr
 			if e == nil && d.Type != "url" && d.Path != "" {
 				var path string
-				path, e = platform.Resolve(d.Path, c.Machine.Roots)
+				path, e = platform.DocumentPath(*d, c.Machine.Roots)
 				if e == nil {
 					var st os.FileInfo
 					st, e = os.Stat(path)
 					if e == nil {
 						if (d.Type == "directory") != st.IsDir() {
-							e = errors.New("тип объекта не совпадает")
+							e = errors.New(i18n.T("Resource type mismatch"))
 						} else if st.Mode().IsRegular() && st.ModTime().After(p.Activity) {
 							p.Activity = st.ModTime()
 						}
@@ -123,6 +151,7 @@ func (a App) Scan(ctx context.Context, only string) Catalog {
 			}
 		}
 		p.Explain()
+		p.Reminders(time.Now())
 	}
 	slices.SortStableFunc(c.Projects, func(x, y *Project) int {
 		if !x.Activity.Equal(y.Activity) {
@@ -140,7 +169,7 @@ func Prepare(ctx context.Context, p *Project, roots map[string]string, ev Event)
 	var cm Commit
 	r := p.Repo(ev.Repo)
 	if r == nil || r.Inactive || !r.Release.Enabled || r.Release.Target != ev.Target {
-		return ev, cm, errors.New("проверьте репозиторий и цель выпуска")
+		return ev, cm, errors.New(i18n.T("Check the repository and release target"))
 	}
 	dir, e := platform.Resolve(r.Path, roots)
 	if e != nil {
@@ -158,13 +187,13 @@ func Prepare(ctx context.Context, p *Project, roots map[string]string, ev Event)
 	ev.Released = ev.Released.UTC()
 	ev.Recorded = time.Now().UTC()
 	if ev.Released.After(ev.Recorded) {
-		return ev, cm, errors.New("время выпуска в будущем")
+		return ev, cm, errors.New(i18n.T("Release time is in the future"))
 	}
 	return ev, cm, Validate(ev.Doc, &ev)
 }
 func (a App) Record(ctx context.Context, p *Project, roots map[string]string, ev Event) (string, error) {
 	if p == nil {
-		return "", errors.New("проект не найден")
+		return "", errors.New(i18n.T("Project not found"))
 	}
 	if ev.Kind == "release_void" {
 		ev.Recorded = time.Now().UTC()
@@ -193,7 +222,7 @@ func History(p *Project, repo string) []Event {
 }
 func Describe(e Event) string {
 	if e.Kind == "release_void" {
-		return fmt.Sprintf("%s · отмена %s · %s · %s", e.ID, e.ReleaseID, e.Reason, e.Recorded.Local().Format(time.RFC3339))
+		return fmt.Sprintf(i18n.T("%s · voids %s · %s · %s"), e.ID, e.ReleaseID, e.Reason, e.Recorded.Local().Format(time.RFC3339))
 	}
 	return fmt.Sprintf("%s · %s · %s · %s · %s · %s · %s · %s %s", e.ID, e.Repo, e.Target, e.Criterion, e.Version, e.SHA, e.Released.Local().Format(time.RFC3339), e.Evidence, e.Body)
 }

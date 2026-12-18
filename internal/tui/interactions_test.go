@@ -118,7 +118,7 @@ func TestUI05And06(t *testing.T) {
 	m := New(testCatalog(6))
 	size(m, 120, 36)
 	press(m, "right", "/", "нет совпадений", "enter", "enter")
-	if !strings.Contains(view(m), "Совпадений нет") || m.project != "" {
+	if !strings.Contains(view(m), "No matches") || m.project != "" {
 		t.Fatal(view(m))
 	}
 	press(m, "esc", "/", "project-0", "enter", "tab", "enter", "esc")
@@ -169,7 +169,7 @@ func TestUI07(t *testing.T) {
 	m := New(Catalog{Checked: time.Now()})
 	size(m, 80, 24)
 	m.busy = true
-	if !strings.Contains(view(m), "Проверяется") {
+	if !strings.Contains(view(m), "Scanning") {
 		t.Fatal(view(m))
 	}
 	m.generation = 3
@@ -179,11 +179,11 @@ func TestUI07(t *testing.T) {
 	}
 	m.Update(snapshot{3, testCatalog(1)})
 	press(m, "enter", "2")
-	if !strings.Contains(view(m), "Нет отслеживаемых") {
+	if !strings.Contains(view(m), "No tracked repositories") {
 		t.Fatal(view(m))
 	}
 	press(m, "h")
-	if !strings.Contains(view(m), "Нет записей") {
+	if !strings.Contains(view(m), "No records") {
 		t.Fatal(view(m))
 	}
 	press(m, "esc", "?")
@@ -232,7 +232,7 @@ func TestCreateAndConflict(t *testing.T) {
 	}
 	cmd := press(m, "ctrl+s")
 	m.Update(cmd())
-	if m.modal == nil || !strings.Contains(m.modal.err, "конфликт") || !strings.Contains(m.modal.values()[0], "черновик") {
+	if m.modal == nil || !strings.Contains(m.modal.err, "conflict") || !strings.Contains(m.modal.values()[0], "черновик") {
 		t.Fatal(view(m))
 	}
 }
@@ -276,7 +276,7 @@ func TestRecordFromTUI(t *testing.T) {
 	m := New(a.Scan(ctx, ""))
 	m.app = a
 	size(m, 80, 24)
-	if !strings.Contains(view(m), "первый выпуск") {
+	if !strings.Contains(view(m), "first release") {
 		t.Fatal(view(m))
 	}
 	apply := func(cmd tea.Cmd) {
@@ -295,7 +295,7 @@ func TestRecordFromTUI(t *testing.T) {
 		t.Fatal("отмена")
 	}
 	apply(press(m, "r", "tab", "1.2", "ctrl+g", "ctrl+s"))
-	if !strings.Contains(view(m), sha) || m.modal.kind != "confirm" || !strings.Contains(view(m), "Запись факта не запускает деплой") {
+	if !strings.Contains(view(m), sha) || m.modal.kind != "confirm" || !strings.Contains(view(m), "Recording this release does not deploy anything") {
 		t.Fatal(view(m))
 	}
 	press(m, "enter")
@@ -311,7 +311,7 @@ func TestRecordFromTUI(t *testing.T) {
 	}
 	m.Update(snapshot{m.generation, a.Scan(ctx, "")})
 	m.Update(clearNotice(m.serial))
-	if len(reasons(m.C)) != 0 || !strings.Contains(view(m), "1 / 1 актуальны") {
+	if len(reasons(m.C)) != 0 || !strings.Contains(view(m), "1 / 1 current") {
 		t.Fatal(view(m))
 	}
 	press(m, "7")
@@ -319,7 +319,7 @@ func TestRecordFromTUI(t *testing.T) {
 		t.Fatal(view(m))
 	}
 	press(m, "1")
-	if strings.Contains(view(m), "Требует внимания") {
+	if strings.Contains(view(m), "Needs attention") {
 		t.Fatal(view(m))
 	}
 	press(m, "0")
