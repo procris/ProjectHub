@@ -83,6 +83,7 @@ func (v *canvas) drawEditor() {
 	}
 	v.frame(0, 1, v.w, f("%s · %d/%d", title, y+1, len(rows)), body, accent)
 	v.action(h+3, "F2 "+i18n.T("Insert placeholder"), "f2")
+	v.hotkeys(h+3, 0, v.lines[h+2])
 	v.paint(2, 2, v.w-4, failure, background, true)
 	v.cursor = tea.NewCursor(4+x, 2+y-e.top)
 }

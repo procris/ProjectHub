@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -21,6 +22,13 @@ func TestGitStatusPaths(t *testing.T) {
 	}, "\x00"), &s)
 	if s.Dirty != 6 || s.Staged != 4 || s.Unstaged != 3 || s.Untracked != 1 || s.Conflicts != 1 {
 		t.Fatalf("unexpected status: %+v", s)
+	}
+	if !slices.Equal(s.UnstagedPaths, []string{"unstaged", "partial", "conflict"}) {
+		t.Fatal(s.UnstagedPaths)
+	}
+	status("2 RM N... 100644 100644 100644 a b R100 новый файл\x00old\x001 .D N... 100644 100644 000000 a b  deleted file\x00", &s)
+	if !slices.Equal(s.UnstagedPaths[3:], []string{"новый файл", " deleted file"}) {
+		t.Fatal(s.UnstagedPaths)
 	}
 }
 

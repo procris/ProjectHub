@@ -376,6 +376,14 @@ func (v *canvas) drawDialog() {
 		v.paint(j, x, w, text, background, false)
 	}
 	v.frame(x, y, w, d.title, lines, accent)
+	for i, line := range footer {
+		if i == 0 && d.hint != "" || i == len(footer)-1 && d.err == "" && !d.wait {
+			v.hotkeys(y+len(lines)-len(footer)+1+i, x+2, line)
+		}
+	}
+	if d.palette != nil && d.palette.prefix != "" {
+		v.paint(y, x+3, 3, special, 0, true)
+	}
 	if d.hint != "" {
 		for _, label := range strings.Split(d.hint, " · ") {
 			hot, _, ok := strings.Cut(label, " ")
@@ -398,6 +406,12 @@ func (v *canvas) drawDialog() {
 	}
 	for j := 0; j < min(len(body)-d.scroll, size); j++ {
 		i := d.scroll + j
+		if d.kind == "details" && d.title == i18n.T("Help") && i > 0 {
+			v.hotkeys(y+1+j, x+2, body[i])
+		}
+		if d.palette != nil && strings.HasPrefix(strings.TrimPrefix(body[i], mark(i == d.idx)), "^") {
+			v.paint(y+1+j, x+4, 3, special, 0, true)
+		}
 		if d.kind == "form" {
 			v.click(x, y+j+1, w, 1, "field", fields[i], 0)
 		} else if d.kind == "menu" {
@@ -501,6 +515,13 @@ func (m *Model) attention() {
 	m.menu(i18n.T("[!] Attention"), lines, func(i int) tea.Cmd { m.modal = nil; m.jump(a[i]); return nil })
 	m.modal.describe = func(i int) string {
 		r := a[i]
+		if r.Code == "WORKTREE_DIRTY" {
+			if p := m.C.Find(r.Project); p != nil {
+				if repo := p.Repo(r.Repo); repo != nil && len(repo.UnstagedPaths) > 0 {
+					return strings.Join(append([]string{r.Message, i18n.T("Enter · All files in repository details")}, unstagedLines(*repo)...), "\n")
+				}
+			}
+		}
 		return f(i18n.T("%s\n%s · Checked %s\n%v"), r.Message, r.Action, m.C.Checked.In(m.now.Location()).Format(time.RFC3339), r.Facts)
 	}
 }

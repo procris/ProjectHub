@@ -40,6 +40,7 @@ func (m *Model) open(addr string) tea.Cmd {
 }
 func (m *Model) repoDetail(p *Project, r Repo) {
 	lines := []string{gitStatus(r), worktreeStatus(r), releaseStatus(r)}
+	lines = append(lines, unstagedLines(r)...)
 	if r.Problem != "" {
 		if r.Release.Enabled {
 			lines = append(lines, state(r))

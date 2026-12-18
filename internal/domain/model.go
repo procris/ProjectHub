@@ -183,8 +183,9 @@ type FileChange struct {
 	Plus, Minus                              int
 }
 type Scan struct {
-	StatusOK, Empty                                               bool `json:"-"`
-	Conflicts                                                     int  `json:"-"`
+	UnstagedPaths                                                 []string `json:"-"`
+	StatusOK, Empty                                               bool     `json:"-"`
+	Conflicts                                                     int      `json:"-"`
 	Paths                                                         []FileChange
 	BaseAbbrev                                                    string
 	Dir, Branch, Head, Tip, State, Problem                        string

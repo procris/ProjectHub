@@ -1487,6 +1487,8 @@ messages:
   # v0.8 — релизы и диагностика
   "Recorded · comparison unavailable": "Выпуск записан · сравнение недоступно"
   "Repository path": "Путь к репозиторию"
+  "Unstaged files": "Файлы с изменениями вне индекса"
+  "Enter · All files in repository details": "Enter · Все файлы в карточке репозитория"
   "[Ctrl+E] Type action": "[Ctrl+E] Ввести действие"
   "OpenCode unavailable. Check PATH and executable permissions": "OpenCode недоступен. Проверьте PATH и права на запуск"
   "Choose a repository with R": "Нажмите R и выберите репозиторий"

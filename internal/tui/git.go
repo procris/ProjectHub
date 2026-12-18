@@ -4,7 +4,23 @@ import (
 	tea "charm.land/bubbletea/v2"
 	. "github.com/procris/ProjectHub/internal/domain"
 	"github.com/procris/ProjectHub/internal/i18n"
+	"strconv"
+	"strings"
 )
+
+func unstagedLines(r Repo) []string {
+	if len(r.UnstagedPaths) == 0 {
+		return nil
+	}
+	lines := []string{i18n.T("Unstaged files") + ":"}
+	for _, path := range r.UnstagedPaths {
+		if Safe(path) != path || strings.TrimSpace(path) != path {
+			path = strconv.Quote(path)
+		}
+		lines = append(lines, "• "+path)
+	}
+	return lines
+}
 
 func gitTracking(r Repo, enabled bool, target, criterion, initial string) Repo {
 	r.Release.Enabled = enabled

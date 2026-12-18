@@ -12,6 +12,7 @@ import (
 	"github.com/procris/ProjectHub/internal/portfolio"
 	"github.com/procris/ProjectHub/internal/storage/markdown"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -196,7 +197,16 @@ func (v *canvas) action(y int, label, key string) {
 	l, _, ok := strings.Cut(v.lines[y-1], label)
 	if ok {
 		v.click(width(l), y, width(label), 1, key, -1, -1)
-		v.paint(y, width(l), width(label), accent, 0, true)
+		v.hotkeys(y, width(l), label)
+	}
+}
+
+// Only scan UI hints, never editor contents, paths or project data.
+var shortcutToken = regexp.MustCompile(`\[(?:[A-Za-z0-9+!?/]+)\]|\^[A-Z][A-Z_]|(?:Ctrl\+|Alt\+|Shift\+)+(?:[A-Za-z0-9]+|[←→↑↓]+)|\b(?:Tab|Enter|Esc|Space|Backspace|Home|End|PgUp|PgDn|F[0-9]+|[A-Za-z0-9])\b|[←→↑↓]+|[!?/:]`)
+
+func (v *canvas) hotkeys(y, x int, hint string) {
+	for _, match := range shortcutToken.FindAllStringIndex(hint, -1) {
+		v.paint(y, x+width(hint[:match[0]]), width(hint[match[0]:match[1]]), special, 0, true)
 	}
 }
 func (v *canvas) frame(x, y, w int, title string, lines []string, color role) {
@@ -362,6 +372,7 @@ func (m *Model) View() tea.View {
 		}
 	}
 	v.mouseStatus()
+	v.hotkeys(m.H-1, 0, v.lines[m.H-2])
 	view := tea.NewView(m.mouseFrame(v.render()))
 	view.Cursor = v.cursor
 	view.AltScreen = true
@@ -594,6 +605,8 @@ func (v *canvas) tabs() {
 			v.paint(4, x, width(s), muted, 0, false)
 		}
 		v.put(4, x, s)
+		before, _, _ := strings.Cut(s, k)
+		v.paint(4, x+width(before), 1, special, 0, true)
 		v.click(x, 4, width(s), 1, k, -1, -1)
 		x += width(s) + 3
 	}

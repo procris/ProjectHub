@@ -8,6 +8,45 @@ import (
 	. "github.com/procris/ProjectHub/internal/domain"
 )
 
+func TestUnstagedWarning(t *testing.T) {
+	p := &Project{Stage: "active", Repos: []Repo{{ID: "api", Title: "API", Scan: Scan{StatusOK: true, State: "disabled", Dirty: 2, Unstaged: 2, UnstagedPaths: []string{"src/имя файла.go", "odd\nname"}}}}}
+	p.ID, p.Title = "demo", "Demo"
+	p.Explain()
+	m := formsModel(t, Catalog{Projects: []*Project{p}})
+	press(m, "enter")
+	if !strings.Contains(view(m), "src/имя файла.go") {
+		t.Fatal(view(m))
+	}
+	press(m, "!")
+	for _, s := range []string{"src/имя файла.go", `"odd\nname"`} {
+		if !strings.Contains(view(m), s) {
+			t.Fatal(view(m))
+		}
+	}
+	press(m, "enter")
+	if !strings.Contains(view(m), "src/имя файла.go") {
+		t.Fatal(view(m))
+	}
+}
+
+func TestHotkeyColor(t *testing.T) {
+	v := canvas{Model: &Model{W: 80, H: 24}, w: 76, lines: make([]string, 24), styles: make([][]span, 24)}
+	v.put(1, 0, "Проект · [Ctrl+E] Действия")
+	v.action(1, "[Ctrl+E] Действия", "ctrl+e")
+	if len(v.styles[0]) != 1 || v.styles[0][0] != (span{9, 17, special, 0, true}) {
+		t.Fatal(v.styles[0])
+	}
+	for _, theme := range themes {
+		if theme[special] == theme[text] || theme[special] == theme[accent] {
+			t.Fatal(theme)
+		}
+	}
+	t.Setenv("NO_COLOR", "1")
+	if strings.Contains(v.render(), "\x1b") {
+		t.Fatal("unexpected color in plain mode")
+	}
+}
+
 func TestGitTrackingPreservesStreams(t *testing.T) {
 	r := Repo{Release: Policy{Enabled: true, Target: "prod", Criterion: "tag", Initial: "never"},
 		Components: []Component{{ID: "api", Include: []string{"src/**"}, Targets: []Target{{ID: "qa", Criterion: "package"}}}},

@@ -124,6 +124,8 @@ See the [command guide](docs/commands.md) for Markdown definitions, per-reposito
 
 ## Checking releases
 
+Open **! Attention** to see unstaged paths in a local changes warning. Press **Enter** for the full scrollable list in repository details. Keyboard hints use a contrasting color in both color themes; `NO_COLOR` keeps plain text.
+
 1. Open a project, press 2 and select a repository.
 2. Press R and enter the version, SHA and release time. Ctrl+G inserts the tracked branch tip. Ctrl+S opens review with Back selected. Press Tab, Enter to confirm.
 3. H opens release history. Press V on a mistaken record, enter a reason and confirm. This appends a `release_void` event. For an actual rollback, record a new release with the deployed SHA.

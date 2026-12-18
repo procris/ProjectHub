@@ -90,6 +90,19 @@ func (g client) root() error {
 	return nil
 }
 func status(raw string, s *Scan) {
+	// Porcelain v2 has a fixed metadata prefix per record type. The path
+	// itself may contain spaces, including leading spaces.
+	unstaged := func(line string, fields int) {
+		s.Unstaged++
+		for range fields {
+			var ok bool
+			_, line, ok = strings.Cut(line, " ")
+			if !ok {
+				return
+			}
+		}
+		s.UnstagedPaths = append(s.UnstagedPaths, line)
+	}
 	chunks := strings.Split(raw, "\x00")
 	for i := 0; i < len(chunks); i++ {
 		line := chunks[i]
@@ -111,14 +124,18 @@ func status(raw string, s *Scan) {
 			s.Conflicts++
 			// Preserve the existing index and worktree totals for unmerged paths.
 			s.Staged++
-			s.Unstaged++
+			unstaged(line, 10)
 		case '1', '2':
 			s.Dirty++
 			if line[2] != '.' {
 				s.Staged++
 			}
 			if len(line) > 3 && line[3] != '.' {
-				s.Unstaged++
+				if line[0] == '2' {
+					unstaged(line, 9)
+				} else {
+					unstaged(line, 8)
+				}
 			}
 			if line[0] == '2' {
 				i++

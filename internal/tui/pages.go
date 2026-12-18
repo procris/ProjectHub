@@ -48,6 +48,14 @@ func (v *canvas) banner(p *Project, r Repo, y int, overview bool) {
 		title = i18n.T("! Needs attention")
 		a = p.Reasons[0].Message
 		b = p.Reasons[0].Action
+		if reason := p.Reasons[0]; reason.Code == "WORKTREE_DIRTY" {
+			if repo := p.Repo(reason.Repo); repo != nil && len(repo.UnstagedPaths) > 0 {
+				b = i18n.T("Unstaged files") + ": " + strings.Join(repo.UnstagedPaths[:min(3, len(repo.UnstagedPaths))], ", ")
+				if len(repo.UnstagedPaths) > 3 {
+					b += "…"
+				}
+			}
+		}
 	}
 	if r.Problem == "" && r.Pending() {
 		for _, c := range tracked(p) {
@@ -201,6 +209,14 @@ func (v *canvas) overview(p *Project) {
 			}
 		}
 		v.frame(x, y, w, title, lines, color)
+		v.hotkeys(y, x+3, strings.Fields(title)[0])
+		v.hotkeys(y, x+w-3-width(i18n.T(desc.action)), i18n.T(desc.action))
+		if count == 0 && block != 4 {
+			v.hotkeys(y+1, x+2, lines[0])
+		}
+		if block == 3 || block == 4 {
+			v.hotkeys(y+5, x+2, lines[4])
+		}
 		v.click(x, y, w, 1, "heading", 0, block)
 		aw := width(i18n.T(desc.action))
 		v.click(x+w-3-aw, y, aw, 1, "header-action", 0, block)

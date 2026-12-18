@@ -53,6 +53,9 @@ func (v *canvas) commands(p *Project) {
 	start := window(v.row, len(v.entries), size)
 	for i := start; i < min(start+size, len(v.entries)); i++ {
 		v.table(9+i-start, v.shortcuts.row(v.entries[i]), i)
+		if v.shortcuts.pairs[v.entries[i].Key] != "" {
+			v.paint(9+i-start, 2, 3, special, 0, true)
+		}
 	}
 	var lines []string
 	for _, s := range p.Commands {
