@@ -125,7 +125,13 @@ func (m *Model) taskDetail(p *Project, t Task) {
 	}
 }
 func (m *Model) helpDialog() {
-	lines := []string{"ProjectHub 0.5.0 · " + m.app.Home + i18n.T(" · machine ") + m.app.Machine, i18n.T("! Attention · T Theme · Esc Back · Ctrl+R Refresh"), i18n.T("↑↓ Select · Home/End · PgUp/PgDn · Enter Open"), i18n.T("Ctrl+P / : Commands")}
+	lines := []string{"ProjectHub 0.6.0 · " + m.app.Home + i18n.T(" · machine ") + m.app.Machine, i18n.T("! Attention · T Theme · Esc Back · Ctrl+R Refresh"), i18n.T("↑↓ Select · Home/End · PgUp/PgDn · Enter Open"), i18n.T("Ctrl+P / : Commands")}
+	if m.project == "" {
+		lines = append(lines, i18n.T("X Actions · W Why matched? · U Resume project"), i18n.T("F Stack and text filters · J New from projects"))
+	}
+	if m.project == "" {
+		lines = append(lines, i18n.T("X → Discover projects · Document permissions · Import Backlog.md"))
+	}
 	if m.page == "" || m.page == "1" {
 		lines = append(lines, i18n.T("[I] Inbox"))
 	}

@@ -1,4 +1,4 @@
-# ProjectHub 0.5.0
+# ProjectHub 0.6.0
 
 ProjectHub is a local catalog of projects, resources, tasks and actual releases. The TUI and CLI use the same Markdown files and default to English. Use a terminal at least 80×24, or 120×36 for a three-column grid. Building requires the Go version in `go.mod`. Repository checks require Git on PATH. The application builds without CGO.
 
@@ -10,6 +10,23 @@ go build ./cmd/phub
 ```
 
 In Windows Terminal use `.\phub.exe` and Windows paths. Without `--home`, ProjectHub uses `PHUB_HOME`, then `~/.projecthub`. If you skip `init`, press Tab and Enter to confirm creation at startup. Press N to add the first project to the empty workspace. Keep it separate from linked working trees. You can safely repeat `init`.
+
+## Discovery, stack search and return to work
+
+Press **/** to search or **F → Stack and text filters** to build a query. Use **W** to inspect the module, declaration and version behind a match. **R** refreshes local evidence. **U** opens unfinished work for the selected project.
+
+Open **X → Discover projects** after configuring local roots in Settings. Review the candidates, group repositories or attach them to a project, then confirm. Document content is searchable only after you grant access in **Settings → Document permissions**. **X → Import Backlog.md** previews a conversion into a separate home.
+
+```sh
+phub search 'lang:python' --json
+phub search 'framework:spring-boot version:3.x' --json
+phub search 'text:"token rotation"' --project shop --json
+phub discover --root work --json
+phub resume --project shop --json
+phub import backlog --source /absolute/backlog --destination /absolute/new-home --json
+```
+
+Replace the example IDs and paths with your own. These commands are read-only. Confirm discovery and import in the TUI. See [search, privacy and discovery](docs/discovery.md), [Backlog import](docs/backlog-import.md), [v0.6 verification](docs/v0.6-verification.md) and the [pending owner checklist](docs/review-after-v0.6.md).
 
 ## Relationships and reuse
 

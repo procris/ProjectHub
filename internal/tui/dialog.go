@@ -85,6 +85,8 @@ func (m *Model) form(title string, labels, values []string, save func([]string) 
 	m.modal = d
 }
 func (m *Model) search() {
+	m.queryError = ""
+	m.lastQuery = m.query
 	m.form(i18n.T("Search"), []string{i18n.T("Search")}, []string{m.query}, nil)
 	m.modal.kind = "search"
 	m.modal.original = m.position
@@ -139,8 +141,9 @@ func (m *Model) dialogKey(k string, msg tea.Msg) tea.Cmd {
 		}
 		if d.kind == "search" {
 			m.position = d.original
+			m.queryError = ""
 		} else if d.kind == "form" && d.dirty() {
-			m.confirm(i18n.T("Close form?"), i18n.T("Unsaved changes will be lost"), func() tea.Cmd { m.modal = nil; return nil })
+			m.confirm(i18n.T("Close form?"), i18n.T("Unsaved changes will be lost"), func() tea.Cmd { m.modal = d.prev; return nil })
 			return nil
 		}
 		m.modal = d.prev
@@ -150,6 +153,9 @@ func (m *Model) dialogKey(k string, msg tea.Msg) tea.Cmd {
 		return act()
 	}
 	if d.kind == "search" && k == "enter" {
+		if m.queryError != "" {
+			return nil
+		}
 		m.modal = nil
 		return nil
 	}
@@ -187,6 +193,7 @@ func (m *Model) dialogKey(k string, msg tea.Msg) tea.Cmd {
 			}
 			if d.kind == "search" {
 				m.query = fld.input.Value()
+				m.validateQuery()
 				m.row = 0
 				m.top = 0
 			}
@@ -385,10 +392,25 @@ func (m *Model) filterDialog(tasks bool) {
 	for _, k := range keys {
 		lines = append(lines, label(k))
 	}
+	if !tasks {
+		lines = slices.Insert(lines, len(keys)-1, i18n.T("Stack and text filters"))
+	}
 	if tasks && !m.board {
 		lines[0] = i18n.T("Open")
 	}
 	m.menu(i18n.T("Filter"), lines, func(i int) tea.Cmd {
+		if !tasks && i == len(keys)-1 {
+			m.guided()
+			return nil
+		}
+		if !tasks && i == len(keys) {
+			i--
+		}
+		if !tasks {
+			if err := validateStage(m.query, keys[i]); err != nil {
+				return m.bad(err)
+			}
+		}
 		m.remember()
 		if tasks && m.board {
 			m.boardFilter = keys[i]
@@ -405,6 +427,9 @@ func (m *Model) filterDialog(tasks bool) {
 		return nil
 	})
 	m.modal.idx = max(0, slices.Index(keys, current))
+	if !tasks && current == "archived" {
+		m.modal.idx++
+	}
 }
 func (m *Model) attention() {
 	a := reasons(m.C)

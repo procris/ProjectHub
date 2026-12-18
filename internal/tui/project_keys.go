@@ -8,6 +8,14 @@ import (
 func (m *Model) catalogKey(k string) tea.Cmd {
 	ps := m.visible()
 	switch k {
+	case "u":
+		return m.resume()
+	case "x":
+		m.actions()
+		return nil
+	case "w":
+		m.why()
+		return nil
 	case "q", "ctrl+c":
 		return tea.Quit
 	case "tab":
@@ -44,6 +52,9 @@ func (m *Model) projectKey(p *Project, k string) tea.Cmd {
 	case "5":
 		return m.relationshipKey(p, k)
 	case "1":
+		if k == "u" {
+			return m.resume()
+		}
 		a := m.ids()
 		id := ""
 		if m.row < len(a) {

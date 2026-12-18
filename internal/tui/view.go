@@ -9,6 +9,7 @@ import (
 	"github.com/procris/ProjectHub/internal/application"
 	. "github.com/procris/ProjectHub/internal/domain"
 	"github.com/procris/ProjectHub/internal/i18n"
+	"github.com/procris/ProjectHub/internal/portfolio"
 	"github.com/procris/ProjectHub/internal/storage/markdown"
 	"os"
 	"slices"
@@ -36,6 +37,7 @@ type hit struct {
 	row, block int
 }
 type Model struct {
+	portfolioUI
 	commandUI
 	agent       application.Agent
 	cancelRun   context.CancelFunc
@@ -87,16 +89,7 @@ func mark(ok bool) string {
 }
 func window(index, n, size int) int { return max(0, min(index-size+1, n-size)) }
 func (m *Model) visible() []*Project {
-	var ps []*Project
-	for _, p := range m.C.Projects {
-		if m.filter != "archived" && p.Stage == "archived" || m.filter == "warnings" && len(p.Reasons) == 0 || m.filter != "" && m.filter != "warnings" && m.filter != p.Stage {
-			continue
-		}
-		if strings.Contains(strings.ToLower(strings.Join([]string{p.ID, p.Title, p.Next, strings.Join(p.Tags, " ")}, " ")), strings.ToLower(m.query)) {
-			ps = append(ps, p)
-		}
-	}
-	return ps
+	return m.matches()
 }
 func (m *Model) cols() int {
 	if m.list || m.W < 90 {
@@ -320,6 +313,9 @@ func (m *Model) View() tea.View {
 	} else if m.busy {
 		v.status = i18n.T("Scanning…")
 	}
+	if m.queryError != "" {
+		v.status = m.queryError
+	}
 	v.put(m.H-3, 0, v.status)
 	v.paint(m.H-3, 0, v.w, text, selection, false)
 	v.put(m.H-2, 0, dash(v.w))
@@ -400,17 +396,21 @@ func (v *canvas) displayName(p *Project) string {
 }
 func (v *canvas) catalog() {
 	ps := v.visible()
+	filter := v.filter
+	if q, e := portfolio.Parse(v.query, filter); e == nil && q.Stage != "" {
+		filter = q.Stage
+	}
 	n := len(ps)
 	total, repos := 0, 0
 	for _, p := range v.C.Projects {
-		if (p.Stage == "archived") == (v.filter == "archived") {
+		if (p.Stage == "archived") == (filter == "archived") {
 			total++
 		}
 	}
 	for _, p := range ps {
 		repos += len(p.Active())
 	}
-	v.put(4, 0, pair(f(i18n.T("PROJECTS  %d / %d"), n, total), label(v.filter)+i18n.T("   ↓ Activity"), v.w))
+	v.put(4, 0, pair(f(i18n.T("PROJECTS  %d / %d"), n, total), label(filter)+i18n.T("   ↓ Activity"), v.w))
 	query := v.query
 	if query == "" {
 		query = i18n.T("Search projects and tags…")
@@ -435,9 +435,27 @@ func (v *canvas) catalog() {
 	v.put(7, 0, dash(v.w))
 	v.paint(7, 0, v.w, border, 0, false)
 	v.status = pair(i18n.Count(n, "project", "projects")+" · "+i18n.Count(repos, "repository", "repositories"), i18n.T("Checked ")+v.C.Checked.In(v.now.Location()).Format("15:04"), v.w)
+	report := v.report()
+	if v.query != "" {
+		v.status = f(i18n.T("Matches %d · Unresolved %d"), report.Count, report.Unknown) + " · " + i18n.T("W Why matched?")
+	}
+	if !report.Coverage.Complete {
+		v.status = i18n.T("Partial coverage") + " · " + v.status
+	}
+	if v.indexing {
+		v.status = i18n.T("Indexing…") + " · " + v.status
+	}
+	if v.queryError != "" {
+		v.status = v.queryError
+	}
+	v.put(7, 0, i18n.T("[X] Actions"))
+	v.action(7, i18n.T("[X] Actions"), "x")
 	v.help = i18n.T("←↑↓→ Select    Enter Open    / Search    N Create    ! Attention    ? Help")
 	if n == 0 {
 		msg := i18n.T("No matches · Esc to reset")
+		if !report.Coverage.Complete || report.Unknown > 0 || v.indexing {
+			msg = v.status
+		}
 		if total == 0 && v.query == "" {
 			msg = i18n.T("N Create project · S Configure roots")
 		}
@@ -457,12 +475,15 @@ func (v *canvas) catalog() {
 		for i := start; i < min(start+size, n); i++ {
 			p := ps[i]
 			s := summary(p)
+			if match := matchLine(report, i); match != "" {
+				s = match
+			}
 			y := 9 + i - start
 			v.table(y, fit(v.displayName(p), 23)+fit(v.age(p.Activity, false), 10)+fit(fmt.Sprint(len(p.Filter(""))), 9)+s, i)
 			v.paint(y, 44, width(s), signal(s), 0, false)
 		}
 		p := ps[row]
-		v.frame(0, v.H-8, v.w, i18n.T("Next step · ")+p.Title, []string{p.Next, label(p.Stage) + counts(p)}, border)
+		v.frame(0, v.H-8, v.w, i18n.T("Next step · ")+p.Title, []string{p.Next, label(p.Stage) + counts(p) + " " + v.resumeHint(p)}, border)
 		return
 	}
 	space := v.w - (cols-1)*2
@@ -474,6 +495,9 @@ func (v *canvas) catalog() {
 			w++
 		}
 		v.card(ps[i], x, 9+12*((i-start)/cols), w, i)
+		if match := matchLine(report, i); match != "" {
+			v.put(12+12*((i-start)/cols), x+2, fit(match, w-4))
+		}
 	}
 }
 func counts(p *Project) string {
@@ -490,6 +514,9 @@ func (v *canvas) card(p *Project, x, y, w, i int) {
 	lines := make([]string, 9)
 	lines[0] = pair(v.displayName(p), v.age(p.Activity, false), n)
 	lines[1] = label(p.Stage)
+	if hint := v.resumeHint(p); hint != "" {
+		lines[1] = pair(lines[1], hint, n)
+	}
 	if len(p.Uses)+len(p.UsedBy) > 0 {
 		lines[2] = f(i18n.T("Uses %d · Used by %d"), len(p.Uses), len(p.UsedBy))
 	}

@@ -17,7 +17,7 @@ import (
 )
 
 func help() string {
-	return "ProjectHub v0.5.0 · phub [--home DIR] [" + i18n.T("command") + "]\n" +
+	return "ProjectHub v0.6.0 · phub [--home DIR] [" + i18n.T("command") + "]\n" +
 		i18n.T("No command: interactive workspace. PHUB_HOME or ~/.projecthub.") +
 		"\ninit   " + i18n.T("Create workspace") + "\ndoctor " + i18n.T("Diagnostics") + `
 idea [--project ID] TITLE
@@ -25,6 +25,11 @@ command list|history --project ID [--json]
 command plan|run NAME --project ID [--repo ID] [--task ID] [--dry-run] [--message TEXT] [--json]
 command show|resume RUN_ID [--json]
 check [--project ID] [--json] [--notify]
+search QUERY [--project ID] [--json]
+discover --root ID [--root ID] [--depth N] [--exclude PATTERN] [--json]
+resume --project ID [--json]
+import backlog --source DIR --destination NEW_HOME [--json]
+` + i18n.T("Discovery and import are previews. Apply in the catalog actions menu.") + "\n" + i18n.T("Search and previews: 0 complete, 1 partial or unresolved, 2 invalid or fatal.") + `
 relationship list --project ID [--direction outgoing|incoming] [--json]
 relationship show --project ID --link ID [--json]
 relationship diff --project ID --link ID [--since reviewed|applied] [--json]
@@ -75,6 +80,12 @@ func RunInput(ctx context.Context, args []string, in io.Reader, terminal bool, o
 		return 0
 	}
 	cmd, args := args[0], args[1:]
+	if cmd == "search" {
+		return searchCLI(ctx, a, args, out, stderr)
+	}
+	if cmd == "discover" || cmd == "resume" || cmd == "import" {
+		return previewCLI(ctx, a, cmd, args, out, stderr)
+	}
 	if cmd == "relationship" {
 		return relationships(ctx, a, args, out, stderr)
 	}

@@ -230,7 +230,7 @@ func TestRelationshipCLI(t *testing.T) {
 	l := uiLink()
 	l.Choice = "pending"
 	link := saveLink(t, a, l)
-	if !strings.Contains(run(t, a, 0, "--help"), "ProjectHub v0.5.0") {
+	if !strings.Contains(run(t, a, 0, "--help"), "ProjectHub v0.6.0") {
 		t.Fatal("version")
 	}
 	if !strings.Contains(run(t, a, 0, "relationship", "list", "--project", "consumer"), link.ID) {

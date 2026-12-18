@@ -85,10 +85,34 @@ func New(home string) (App, error) {
 func (a App) Scan(ctx context.Context, only string) Catalog {
 	err := a.Recover()
 	c := a.Load()
-	index := reuse.New(c)
 	if err != nil {
 		c.Diagnostics = append(c.Diagnostics, err.Error())
 	}
+	return a.inspect(ctx, c, only)
+}
+
+// ReadOnly never completes an interrupted transaction. Reject a mixed
+// snapshot even when the writer appeared during Load.
+func (a App) ReadOnly() (Catalog, error) {
+	check := func() error {
+		for _, name := range []string{".phub-pending", ".phub-lock", ".backlog-pending"} {
+			if _, err := os.Lstat(filepath.Join(a.Home, name)); !os.IsNotExist(err) {
+				return errors.New(i18n.T("Workspace busy or recovery pending"))
+			}
+		}
+		return nil
+	}
+	if err := check(); err != nil {
+		return Catalog{}, err
+	}
+	c := a.Load()
+	if c.Missing {
+		return Catalog{}, errors.New(i18n.T("Workspace not initialized: phub init"))
+	}
+	return c, check()
+}
+func (a App) inspect(ctx context.Context, c Catalog, only string) Catalog {
+	index := reuse.New(c)
 	if c.Missing {
 		c.Diagnostics = append(c.Diagnostics, i18n.T("Workspace not initialized: phub init"))
 	}

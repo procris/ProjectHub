@@ -242,6 +242,7 @@ func (m *Model) accept(s snapshot) tea.Cmd {
 	m.remember()
 	old := m.C
 	m.C = s.c
+	m.invalidateIndex()
 	if m.page == "6" {
 		m.loadCommands(m.C.Find(m.project))
 	}
@@ -329,6 +330,18 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.restore()
 	case snapshot:
 		cmd = m.accept(k)
+	case indexReady:
+		m.acceptIndex(k)
+	case previewReady:
+		if m.modal == k.dialog {
+			k.cancel()
+			m.modal = k.dialog.prev
+			if k.err != nil {
+				cmd = m.bad(k.err)
+			} else {
+				k.show()
+			}
+		}
 	case minute:
 		cmd = tea.Batch(reminderTick(), m.checkReminders(time.Now()))
 	case tick:
@@ -388,6 +401,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		s := *m.deferred
 		m.deferred = nil
 		cmd = tea.Batch(cmd, m.accept(s))
+	}
+	if m.needIndex && !m.C.Missing {
+		cmd = tea.Batch(cmd, m.refreshIndex(false))
 	}
 	return m, cmd
 }

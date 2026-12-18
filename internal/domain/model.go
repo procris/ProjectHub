@@ -44,8 +44,10 @@ func DefaultSettings() Settings {
 }
 
 type Machine struct {
-	Doc   `yaml:",inline"`
-	Roots map[string]string
+	DocumentGrants map[string]string `yaml:"document_grants,omitempty"`
+	ResumeDays     *int              `yaml:"resume_days,omitempty"`
+	Doc            `yaml:",inline"`
+	Roots          map[string]string
 }
 type Meta struct {
 	Doc     `yaml:",inline"`

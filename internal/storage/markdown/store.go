@@ -97,6 +97,10 @@ func (s Store) Load() Catalog {
 		return c
 	}
 	defer root.Close()
+	if _, err := root.Lstat(".backlog-pending"); !errors.Is(err, fs.ErrNotExist) {
+		c.Diagnostics = append(c.Diagnostics, i18n.T("Import interrupted: repeat the original preview and confirm recovery"))
+		return c
+	}
 	if e = read(root, "workspace.md", "", &c.Workspace.Doc, &c.Workspace); e != nil {
 		if errors.Is(e, fs.ErrNotExist) {
 			c.Missing = true
@@ -343,6 +347,11 @@ func merge(dst, old *yaml.Node, key string) {
 	case yaml.MappingNode:
 		for i := 0; i < len(old.Content); i += 2 {
 			k, v := old.Content[i], old.Content[i+1]
+			// These are complete machine-owned settings. Merging missing keys
+			// from the prior file would restore revoked document permissions.
+			if key == "" && (k.Value == "document_grants" || k.Value == "resume_days") && find(dst, "kind") != nil && find(dst, "kind").Value == "machine" {
+				continue
+			}
 			if key == "repositories" && k.Value == "components" && find(dst, "components") == nil {
 				continue
 			}
@@ -407,6 +416,9 @@ func (s Store) locked(fn func(*os.Root) error) error {
 		time.Sleep(20 * time.Millisecond)
 	}
 	defer root.Remove(".phub-lock")
+	if _, err := root.Lstat(".backlog-pending"); !errors.Is(err, fs.ErrNotExist) {
+		return errors.New(i18n.T("Import interrupted: repeat the original preview and confirm recovery"))
+	}
 	if err := recoverPending(root); err != nil {
 		return err
 	}

@@ -45,10 +45,15 @@ func (m *Model) settings() {
 		i18n.T("Refresh interval") + " · " + refresh,
 		i18n.T("Machine roots"), i18n.T("Diagnostics"),
 		i18n.T("Notifications"),
+		i18n.T("Document permissions"),
 	}
 	m.menu(i18n.T("Settings")+" · "+m.app.Machine, items, func(i int) tea.Cmd {
 		parent := m.modal
 		switch i {
+		case 7:
+			m.permissions()
+			m.modal.prev = parent
+			return nil
 		case 6:
 			n := cfg.Notifications
 			snooze := ""

@@ -45,7 +45,13 @@ func (m *Model) editRoots() {
 			}
 			machine.Roots[k] = path
 		}
-		return m.save(machine.Doc, &machine)
+		if err := Validate(machine.Doc, &machine); err != nil {
+			return m.bad(err)
+		}
+		m.invalidateIndex()
+		m.needIndex = false
+		m.indexing = false
+		return m.write(func() error { return m.app.Save(&machine) })
 	})
 }
 func (m *Model) editProject(old *Project) {

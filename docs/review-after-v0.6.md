@@ -36,3 +36,20 @@ Follow [Release plans and recovery](releases.md) in a disposable workspace. The 
 - [ ] Watch production while staging changes. Inspect a rollback and a void, including the state with no remaining release.
 - [ ] Compose two repositories and a note with **J**. Resolve the manifest conflict, reopen the brief after restart and check English, Russian, keyboard and mouse at both sizes.
 - [ ] Interrupt a transfer in a disposable repository. Verify that edited bytes block resume, check each approval and confirm only the fully transferred scope.
+
+## Integrated owner review — pending, v0.1 through v0.6
+
+Use clean copies of a disposable portfolio, local bare remotes, fake agents and a notification sink. Keep a second empty home for import. Record the tested HEAD and working diff, Go version, OS, terminal, locale and dimensions. Take hashes before previews. Run the preceding v0.2–v0.5 sections as part of this pass.
+
+- [ ] **v0.1:** Initialize an empty home, create a project, map a local repository and resource, add a task and record a release. Restart and verify Markdown edits, Attention, `check --json` and release history.
+- [ ] **v0.6 discovery:** Configure a root containing Shop (npm frontend and Maven Boot 3.2.5 backend). Cancel, compare hashes, then group and confirm. Repeat, attach another repository and verify unique ownership.
+- [ ] **Search:** Add Legacy (Boot 2.7.18 plus unrelated 3.2.5), Future (Gradle Boot 4), Pending (unresolved property and missing root) and Tools (Python). Only Shop should match `framework:spring-boot version:3.x`. Inspect backend locator, unknown versions and partial coverage. Compare `/` and F for `lang:python`. Change Shop to Boot 4 and refresh, then restore it.
+- [ ] **Permissions:** Search `text:"token rotation"` before granting a Shop note, after granting it and after revocation. Check Cyrillic, a PDF page, a scanned PDF and a root remap. Check CLI, logs and prompts for unwanted content.
+- [ ] **Return:** Resume paused Shop. Inspect an unfinished task, partial release and upstream change from Core. Back out to the same search result. Verify no execution, release, cursor movement or new visit timestamp.
+- [ ] **Import:** Preview a separate Backlog.md collection. Confirm, repeat, rename a source and compare IDs, boxes, source hashes and counts. Edit both sides, inspect conflicts and recover an interrupted import.
+- [ ] **Usability:** Repeat with keyboard and mouse, English, Russian, long names, `NO_COLOR`, 80×24 and 120×36. Check Help, cancellation and back navigation. Record Linux, macOS and Windows separately; leave unavailable systems untested.
+- [ ] **Decision:** For each failure record version, environment, minimal steps, expected and actual behavior, impact and redacted evidence. Prioritize data loss, unintended execution, wrong matches and duplicates. Retest corrections before any decision on v0.7.
+
+| Tested HEAD and diff | Environment | Scenario | Owner result | Issue / evidence | Retest |
+|---|---|---|---|---|---|
+| Pending | | | | | |
