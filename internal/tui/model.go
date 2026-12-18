@@ -118,6 +118,10 @@ func (m *Model) ids() []string {
 		for _, e := range feed(p, m.source) {
 			a = append(a, e.source+"/"+e.id+"/"+e.at.UTC().Format(time.RFC3339Nano)+"/"+e.detail)
 		}
+	case "6":
+		for _, e := range m.entries {
+			a = append(a, e.Key)
+		}
 	}
 	return a
 }
@@ -184,6 +188,9 @@ func reasons(c Catalog) []Reason {
 	return a
 }
 func reasonKey(r Reason) string {
+	if id, ok := r.Facts["run_id"].(string); ok {
+		return "command/" + id + "/" + r.Code
+	}
 	if r.Task != "" {
 		return r.Project + "/" + r.Task
 	}
@@ -205,6 +212,9 @@ func (m *Model) accept(s snapshot) tea.Cmd {
 	m.remember()
 	old := m.C
 	m.C = s.c
+	if m.page == "6" {
+		m.loadCommands(m.C.Find(m.project))
+	}
 	if m.focusTask != "" {
 		if m.page == "3" {
 			m.selected = m.focusTask
@@ -276,6 +286,8 @@ func (m *Model) accept(s snapshot) tea.Cmd {
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	var cmd tea.Cmd
 	switch k := msg.(type) {
+	case commandUpdate:
+		return m, m.commandUpdate(k)
 	case processExit:
 		return m, m.finishProcess(k)
 	case tea.WindowSizeMsg:
@@ -398,6 +410,12 @@ func (m *Model) mouse(x, y int) tea.Cmd {
 	return nil
 }
 func (m *Model) input(k string, msg tea.Msg) tea.Cmd {
+	if m.job != nil && m.modal == m.job.screen {
+		if k == "esc" || k == "ctrl+c" {
+			m.cancelCommand()
+		}
+		return nil
+	}
 	if m.cancelRun != nil {
 		if k == "esc" || k == "ctrl+c" {
 			m.cancelRun()
@@ -415,6 +433,17 @@ func (m *Model) input(k string, msg tea.Msg) tea.Cmd {
 	}
 	m.notice = ""
 	p := m.C.Find(m.project)
+	if k == "ctrl+p" || k == ":" {
+		if p == nil {
+			if a := m.visible(); m.row < len(a) {
+				p = a[m.row]
+			}
+		}
+		if p != nil {
+			m.palette(p, m.commandTask(p))
+		}
+		return nil
+	}
 	if k == "i" && (p == nil || m.page == "1") {
 		m.inbox("")
 		return nil
@@ -455,6 +484,13 @@ func (m *Model) input(k string, msg tea.Msg) tea.Cmd {
 		if p != nil {
 			m.home()
 			m.restore()
+		}
+		return nil
+	case "6":
+		if p != nil && m.page != "6" {
+			m.commandScope = m.commandTask(p)
+			m.loadCommands(p)
+			m.goPage(p, k, 0)
 		}
 		return nil
 	case "1", "2", "3", "7":
@@ -601,6 +637,9 @@ func (m *Model) catalogKey(k string) tea.Cmd {
 	return nil
 }
 func (m *Model) projectKey(p *Project, k string) tea.Cmd {
+	if m.page == "6" {
+		return m.commandKey(p, k)
+	}
 	switch m.page {
 	case "1":
 		a := m.ids()
@@ -702,6 +741,8 @@ func (m *Model) event(p *Project) {
 	}
 	e := a[m.row]
 	switch e.source {
+	case "COMMAND":
+		m.showCommand(e.id)
 	case "RUN":
 		for _, r := range p.Runs {
 			if r.ID == e.id {
@@ -728,6 +769,10 @@ func (m *Model) event(p *Project) {
 	}
 }
 func (m *Model) jump(r Reason) {
+	if id, ok := r.Facts["run_id"].(string); ok {
+		m.showCommand(id)
+		return
+	}
 	p := m.C.Find(r.Project)
 	if p == nil {
 		return
@@ -868,7 +913,7 @@ func (m *Model) taskDetail(p *Project, t Task) {
 	}
 }
 func (m *Model) helpDialog() {
-	lines := []string{"ProjectHub 0.2.0 · " + m.app.Home + i18n.T(" · machine ") + m.app.Machine, i18n.T("! Attention · T Theme · Esc Back · Ctrl+R Refresh"), i18n.T("↑↓ Select · Home/End · PgUp/PgDn · Enter Open")}
+	lines := []string{"ProjectHub 0.3.0 · " + m.app.Home + i18n.T(" · machine ") + m.app.Machine, i18n.T("! Attention · T Theme · Esc Back · Ctrl+R Refresh"), i18n.T("↑↓ Select · Home/End · PgUp/PgDn · Enter Open"), i18n.T("Ctrl+P / : Commands")}
 	if m.page == "" || m.page == "1" {
 		lines = append(lines, i18n.T("[I] Inbox"))
 	}
@@ -911,6 +956,9 @@ func (m *Model) helpDialog() {
 		}
 		if m.page == "4" {
 			actions = agentHelp()
+		}
+		if m.page == "6" {
+			actions = commandHelp()
 		}
 		lines = append(lines, strings.Join(pages(), " · "), i18n.T("0 Projects"), actions, i18n.T("S Settings"))
 	}

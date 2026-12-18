@@ -44,9 +44,10 @@ type Meta struct {
 	Updated time.Time `yaml:"updated_at"`
 }
 type Project struct {
-	Runs      []AgentRun `yaml:"-"`
-	Decisions []Decision `yaml:"-"`
-	Origin    string     `yaml:"origin,omitempty"`
+	Commands  []CommandSummary `yaml:"-"`
+	Runs      []AgentRun       `yaml:"-"`
+	Decisions []Decision       `yaml:"-"`
+	Origin    string           `yaml:"origin,omitempty"`
 	Meta      `yaml:",inline"`
 	Stage     string
 	Tags      []string
@@ -135,6 +136,7 @@ type Policy struct {
 	Initial           string `yaml:",omitempty"`
 }
 type Repo struct {
+	Commands             CommandPolicy `yaml:"commands,omitempty"`
 	ID, Title, Path, Ref string
 	Release              Policy
 	Inactive             bool `yaml:",omitempty"`

@@ -170,6 +170,7 @@ func (m *Model) applySettings(app application.App) tea.Cmd {
 	for _, p := range m.C.Projects {
 		p.Explain()
 		p.Reminders(m.now)
+		p.CommandReasons()
 	}
 	if old.RefreshSeconds != app.Config.RefreshSeconds {
 		return tea.Batch(m.timer(), m.scan())

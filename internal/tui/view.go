@@ -32,6 +32,7 @@ type hit struct {
 	row, block int
 }
 type Model struct {
+	commandUI
 	agent       application.Agent
 	cancelRun   context.CancelFunc
 	completed   *AgentRun
@@ -297,6 +298,8 @@ func (m *Model) View() tea.View {
 			v.agentPage(p)
 		case "7":
 			v.history(p)
+		case "6":
+			v.commands(p)
 		default:
 			v.overview(p)
 		}
@@ -496,13 +499,14 @@ func (v *canvas) card(p *Project, x, y, w, i int) {
 }
 
 func pages() []string {
-	return []string{"1 " + i18n.T("Overview"), "2 " + i18n.T("Releases"), "3 " + i18n.T("Tasks"), "4 " + i18n.T("Agent"), "7 " + i18n.T("History")}
+	return []string{"1 " + i18n.T("Overview"), "2 " + i18n.T("Releases"), "3 " + i18n.T("Tasks"), "4 " + i18n.T("Agent"), "6 " + i18n.T("Commands"), "7 " + i18n.T("History")}
 }
 
 func (v *canvas) tabs() {
 	x := 0
-	for _, s := range pages() {
-		s = fit(s, min(width(s), (v.w-14)/5))
+	tabs := pages()
+	for _, s := range tabs {
+		s = fit(s, min(width(s), (v.w-2-3*(len(tabs)-1))/len(tabs)))
 		k := s[:1]
 		if v.page == k {
 			s = "▸ " + s
@@ -524,14 +528,19 @@ type item struct {
 }
 
 func sources() []string {
-	return []string{i18n.T("All"), "Git", i18n.T("Releases"), i18n.T("Tasks"), i18n.T("Decisions"), i18n.T("Agent runs")}
+	return []string{i18n.T("All"), "Git", i18n.T("Releases"), i18n.T("Tasks"), i18n.T("Decisions"), i18n.T("Agent runs"), i18n.T("Commands")}
 }
 func sourceName(s string) string {
-	return i18n.T(map[string]string{"GIT": "Git", "TASK": "Task", "RELEASE": "Release", "DECISION": "Decision", "RUN": "Agent run"}[s])
+	return i18n.T(map[string]string{"GIT": "Git", "TASK": "Task", "RELEASE": "Release", "DECISION": "Decision", "RUN": "Agent run", "COMMAND": "Commands"}[s])
 }
 
 func feed(p *Project, filter int) []item {
 	var a []item
+	if filter == 0 || filter == 6 {
+		for _, r := range p.Commands {
+			a = append(a, item{r.At, "COMMAND", r.Title, r.State, r.ID, r.ID, r.Code})
+		}
+	}
 	if filter == 0 || filter == 5 {
 		for _, r := range p.Runs {
 			at := r.End

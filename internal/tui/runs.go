@@ -6,6 +6,7 @@ import (
 	"example.com/projecthub/internal/application"
 	. "example.com/projecthub/internal/domain"
 	"example.com/projecthub/internal/i18n"
+	"example.com/projecthub/internal/lease"
 	"github.com/atotto/clipboard"
 	"os/exec"
 	"strings"
@@ -13,6 +14,7 @@ import (
 )
 
 type processExit struct {
+	lease     *lease.Lease
 	run       AgentRun
 	repo      Repo
 	cmd       *exec.Cmd
@@ -61,11 +63,16 @@ func (m *Model) launch(p *Project, r Repo) tea.Cmd {
 	ctx, cancel := context.WithCancel(m.ctx)
 	var run AgentRun
 	var cmd *exec.Cmd
+	var held *lease.Lease
 	app := m.app
 	return m.async(func() error {
 		var err error
-		run, cmd, err = app.BeginRun(ctx, p, d, agent)
+		held, err = lease.Acquire(r.Dir)
+		if err == nil {
+			run, cmd, err = app.BeginRun(ctx, p, d, agent)
+		}
 		if err != nil {
+			held.Release()
 			cancel()
 		}
 		return err
@@ -73,7 +80,7 @@ func (m *Model) launch(p *Project, r Repo) tea.Cmd {
 		m.cancelRun = cancel
 		m.details(i18n.T("Agent run"), i18n.T("OpenCode running · Esc Cancel"))
 		m.modal.wait = true
-		finish := func(err error) tea.Msg { return processExit{run, r, cmd, err, ctx.Err() != nil} }
+		finish := func(err error) tea.Msg { return processExit{held, run, r, cmd, err, ctx.Err() != nil} }
 		if run.Mode == "interactive" {
 			return tea.ExecProcess(cmd, finish)
 		}
@@ -92,6 +99,7 @@ func (m *Model) finishProcess(e processExit) tea.Cmd {
 	m.details(i18n.T("Agent run"), runStatus(AgentRun{Status: "unverified"}))
 	return m.async(func() error {
 		var err error
+		defer e.lease.Release()
 		e.run, err = app.FinishRun(ctx, e.repo, e.run, e.cmd, e.err, e.cancelled)
 		return err
 	}, func() tea.Cmd {

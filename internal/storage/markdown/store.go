@@ -342,6 +342,25 @@ func merge(dst, old *yaml.Node, key string) {
 	case yaml.MappingNode:
 		for i := 0; i < len(old.Content); i += 2 {
 			k, v := old.Content[i], old.Content[i+1]
+			// Command policy extension fields are preserved by inline maps.
+			// Only merge unknown policy fields when the entire policy was cleared.
+			if key == "repositories" && k.Value == "commands" {
+				var policy CommandPolicy
+				if v.Decode(&policy) == nil {
+					remaining := CommandPolicy{Extra: policy.Extra, Version: VersionPolicy{Extra: policy.Version.Extra}}
+					if len(remaining.Extra)+len(remaining.Version.Extra) > 0 {
+						var extra yaml.Node
+						if extra.Encode(remaining) == nil {
+							if d := find(dst, k.Value); d != nil {
+								merge(d, &extra, "commands")
+							} else {
+								dst.Content = append(dst.Content, k, &extra)
+							}
+						}
+					}
+				}
+				continue
+			}
 			if key == "" && find(dst, "kind") != nil && find(dst, "kind").Value == "task" {
 				switch k.Value {
 				case "rank", "due_at", "remind_at", "dismissed_at", "snooze_until", "due_dismissed_at", "due_snooze_until":

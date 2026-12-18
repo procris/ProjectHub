@@ -4,6 +4,7 @@ import (
 	"context"
 	"example.com/projecthub/internal/application"
 	. "example.com/projecthub/internal/domain"
+	"example.com/projecthub/internal/lease"
 	"io"
 	"os"
 	"os/exec"
@@ -100,6 +101,21 @@ func TestAgentReturn(t *testing.T) {
 			press(m, "k", "a")
 			m.draft.Text = fakePrompt
 			m.draft.Mode = "run"
+			if outcome == "success" {
+				other, e := lease.Acquire(dir)
+				if e != nil {
+					t.Fatal(e)
+				}
+				try := press(m, "l", "tab", "enter")
+				m.Update(try())
+				other.Release()
+				if len(m.app.Load().Find(p.ID).Runs) != 0 {
+					t.Fatal("agent started during command")
+				}
+				if m.modal != nil {
+					press(m, "esc")
+				}
+			}
 			cmd := press(m, "l", "tab", "enter")
 			step := func() {
 				t.Helper()
@@ -109,6 +125,10 @@ func TestAgentReturn(t *testing.T) {
 				_, cmd = m.Update(cmd())
 			}
 			step()
+			if held, err := lease.Acquire(dir); err == nil {
+				held.Release()
+				t.Fatal("agent lease missing")
+			}
 			if runs := m.app.Load().Find(p.ID).Runs; len(runs) != 1 || runs[0].Status != "unverified" {
 				t.Fatal(runs, view(m))
 			}
@@ -125,6 +145,11 @@ func TestAgentReturn(t *testing.T) {
 			step()
 			step()
 			p = m.C.Find(m.project)
+			held, err := lease.Acquire(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			held.Release()
 			if m.page != "3" || !m.board || p.Tasks[0].Status != "todo" || len(p.Events) != 0 || len(p.Runs) != 1 || p.Runs[0].Status != outcome {
 				t.Fatal(view(m), p.Runs)
 			}

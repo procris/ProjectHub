@@ -17,10 +17,13 @@ import (
 )
 
 func help() string {
-	return "ProjectHub v0.2.0 · phub [--home DIR] [" + i18n.T("command") + "]\n" +
+	return "ProjectHub v0.3.0 · phub [--home DIR] [" + i18n.T("command") + "]\n" +
 		i18n.T("No command: interactive workspace. PHUB_HOME or ~/.projecthub.") +
 		"\ninit   " + i18n.T("Create workspace") + "\ndoctor " + i18n.T("Diagnostics") + `
 idea [--project ID] TITLE
+command list|history --project ID [--json]
+command plan|run NAME --project ID [--repo ID] [--task ID] [--dry-run] [--message TEXT] [--json]
+command show|resume RUN_ID [--json]
 check [--project ID] [--json]
 release history --project ID [--repo ID] [--json]
 release record --project ID --repo ID --target TARGET --version VERSION --sha SHA --released-at RFC3339 [--evidence URL] [--comment TEXT] --confirm
@@ -31,6 +34,9 @@ release void --project ID --id RELEASE_ID --reason TEXT --confirm
 type UI func(application.App) error
 
 func Run(ctx context.Context, args []string, out, stderr io.Writer, ui UI) int {
+	return RunInput(ctx, args, nil, false, out, stderr, ui)
+}
+func RunInput(ctx context.Context, args []string, in io.Reader, terminal bool, out, stderr io.Writer, ui UI) int {
 	fail := func(err any) int { fmt.Fprintln(stderr, Safe(fmt.Sprint(err))); return 2 }
 	global := flag.NewFlagSet("phub", flag.ContinueOnError)
 	global.SetOutput(io.Discard)
@@ -59,6 +65,9 @@ func Run(ctx context.Context, args []string, out, stderr io.Writer, ui UI) int {
 		return 0
 	}
 	cmd, args := args[0], args[1:]
+	if cmd == "command" {
+		return commands(ctx, a, args, in, terminal, out, stderr)
+	}
 	if cmd == "release" && len(args) > 0 {
 		cmd += " " + args[0]
 		args = args[1:]

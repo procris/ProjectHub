@@ -1,4 +1,4 @@
-# ProjectHub 0.2.0
+# ProjectHub 0.3.0
 
 ProjectHub is a local catalog of projects, resources, tasks and actual releases. The TUI and CLI use the same Markdown files and default to English. Use a terminal at least 80×24, or 120×36 for a three-column grid. Building requires the Go version in `go.mod`. Repository checks require Git on PATH. The application builds without CGO.
 
@@ -37,7 +37,7 @@ The filename stem must match `code` (e.g. `de` or `pt-br`). `en` and `ru` are re
 
 * **Catalog.** N creates a project, E edits it. Set `stage: archived` to archive. To restore, choose F → Archived and change the stage. `/` starts live search, Esc cancels. Navigate with arrows, Home/End and PgUp/PgDn. Tab switches grid/list at widths of 90 or more. Enter opens a project, Q quits.
 * **Settings (S).** Under Machine roots, enter one mapping per line, e.g. `code=/absolute/path` or `docs=C:\Documents`. `root://code/service` resolves under `code`. Absolute paths also work. `?` and `doctor` show the machine ID from `PHUB_MACHINE` or the hostname. S also opens diagnostics.
-* **Project.** 1 overview, 2 releases, 3 tasks, 4 agent, 7 history. 0 returns to the catalog, Esc goes back. Tab and Shift+Tab move between overview sections. For repositories and resources, N adds, E edits, Enter shows details, O opens the system handler and D unlinks after confirmation. Files and history remain intact. L loads the full commit list for a repository. Use ←/→ to filter history.
+* **Project.** 1 overview, 2 releases, 3 tasks, 4 agent, 6 commands, 7 history. 0 returns to the catalog, Esc goes back. Tab and Shift+Tab move between overview sections. For repositories and resources, N adds, E edits, Enter shows details, O opens the system handler and D unlinks after confirmation. Files and history remain intact. L loads the full commit list for a repository. Use ←/→ to filter history.
 * **Tasks.** N creates, E edits, M changes status. F filters, including ideas, completed and archived tasks. Open statuses: `todo`, `doing`, `review`. In the form Ctrl+G and Ctrl+D toggle repository and resource links. Use `## Acceptance Criteria`, `- [ ]` and `- [x]` in Markdown. Legacy Russian acceptance headings are recognized in every interface language. Enter inserts a newline in multiline fields.
 * **Forms.** Tab and Shift+Tab move between fields and buttons. Ctrl+S validates and saves, or opens release confirmation. Esc cancels. After an external edit, the form retains your draft. Copy your changes before leaving, reload with Ctrl+R and reapply them.
 * **Status.** `!` shows issues; Enter jumps to the object. `?` opens help. T cycles dark, light and monochrome themes. `NO_COLOR` disables color. R in the catalog and Ctrl+R on project pages reload data. Automatic checks run every minute by default, with up to four concurrent Git processes and a 10-second timeout per process.
@@ -59,6 +59,19 @@ Press **A** on a task or **4** in a project. Use ↑/↓ and Enter to choose the
 * **L** shows the directory, branch, selected paths and final prompt for execution. Scroll with ↑/↓. Tab, Enter confirms. **OpenCode can edit files and send context to its configured provider.** The checklist controls prompt references. The external tool retains its own filesystem access, configuration, permissions and logging. Use trusted workspaces and review sensitive text before launching.
 * On return, compare HEAD and dirty file counts. Concurrent edits may contribute. A successful process exit offers **R** to move the task to review. ProjectHub never automatically marks it done, records a release or deploys. An unfinished run is shown as unverified and is never restarted automatically.
 
+## Custom commands and workflows
+
+Select one project and press **Ctrl+P** or **:**. Search for `push git` and press Enter to preview. **6** opens the command editor and recent runs. Use **F** to select paths, **E** to adjust inputs, **M** to enter a commit message and **L** to request approval. Review the staged diff before committing. Decline remote verification to finish locally. A push requires another confirmation and leaves deployment status unchanged.
+
+```sh
+phub command list --project PROJECT_ID
+phub command plan "push git" --project PROJECT_ID --json
+phub command run "push git" --project PROJECT_ID --dry-run
+phub command history --project PROJECT_ID
+```
+
+See the [command guide](docs/commands.md) for Markdown definitions, per-repository version settings, permissions, CLI examples and recovery. The Russian pack includes the new controls. Other packs fall back to English for missing keys.
+
 ## Checking releases
 
 1. Open a project, press 2 and select a repository.
@@ -67,7 +80,7 @@ Press **A** on a task or **4** in a project. Use ↑/↓ and Enter to choose the
 
 When linking a repository, specify a local branch such as `refs/heads/main`, tracking (`yes` or `no`), a target (usually `production`) and a criterion (`deploy`, `package` or `tag`). Enter `never` if nothing has shipped. A blank field without records means unknown. For an existing release enter the known SHA and time via 2 → R. Use the actual version and release time. **Confirmation does not deploy anything.**
 
-Comparison includes all tracked files, including documentation. Working tree changes appear separately. ProjectHub checks the tracked local branch even when HEAD points elsewhere. A revert that restores the released tree produces `equivalent`. Partial release detection groups repositories by target; it cannot infer which components were intended to ship together. ProjectHub never runs fetch, checkout, commit or push. Without Git, cards and tasks remain available and linked repositories report diagnostics. Checks skip repositories with local `clean`/`process` filters for safety. Submodule contents are not scanned separately.
+Comparison includes all tracked files, including documentation. Working tree changes appear separately. ProjectHub checks the tracked local branch even when HEAD points elsewhere. A revert that restores the released tree produces `equivalent`. Partial release detection groups repositories by target; it cannot infer which components were intended to ship together. Passive inspection never runs fetch, checkout, commit or push. Only explicitly approved workflows can commit or push through the built-in Git actions. Without Git, cards and tasks remain available and linked repositories report diagnostics. Checks skip repositories with local `clean`/`process` filters for safety. Submodule contents are not scanned separately.
 
 ## CLI
 

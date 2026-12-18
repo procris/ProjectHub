@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"errors"
+	"example.com/projecthub/internal/command"
 	. "example.com/projecthub/internal/domain"
 	"example.com/projecthub/internal/gitcli"
 	"example.com/projecthub/internal/i18n"
@@ -19,6 +20,7 @@ import (
 )
 
 type App struct {
+	Commands *command.Service
 	markdown.Store
 	Config         Settings
 	Packs          []i18n.Pack
@@ -71,7 +73,8 @@ func New(home string) (App, error) {
 	if !ID(machine) {
 		return App{}, errors.New(i18n.T("Invalid PHUB_MACHINE"))
 	}
-	return App{Store: markdown.Store{Home: home, Machine: machine}, Config: DefaultSettings()}, nil
+	store := markdown.Store{Home: home, Machine: machine}
+	return App{Store: store, Commands: command.New(store), Config: DefaultSettings()}, nil
 }
 func (a App) Scan(ctx context.Context, only string) Catalog {
 	err := a.Recover()
@@ -141,6 +144,14 @@ func (a App) Scan(ctx context.Context, only string) Catalog {
 		}
 	}
 	wg.Wait()
+	for _, summary := range a.Commands.History("") {
+		if p := c.Find(summary.Project); p != nil {
+			p.Commands = append(p.Commands, summary)
+			if summary.At.After(p.Activity) {
+				p.Activity = summary.At
+			}
+		}
+	}
 	for _, p := range c.Projects {
 		for _, r := range p.Active() {
 			if r.Problem != "" {
@@ -152,6 +163,7 @@ func (a App) Scan(ctx context.Context, only string) Catalog {
 		}
 		p.Explain()
 		p.Reminders(time.Now())
+		p.CommandReasons()
 	}
 	slices.SortStableFunc(c.Projects, func(x, y *Project) int {
 		if !x.Activity.Equal(y.Activity) {

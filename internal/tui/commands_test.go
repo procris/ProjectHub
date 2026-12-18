@@ -1,0 +1,179 @@
+package tui
+
+import (
+	"context"
+	"example.com/projecthub/internal/command"
+	. "example.com/projecthub/internal/domain"
+	"example.com/projecthub/internal/i18n"
+	"example.com/projecthub/internal/storage/markdown"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestMixedCommandHistory(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX test program")
+	}
+	m := taskModel(t)
+	p := m.C.Find(m.project)
+	p.Repos = []Repo{{ID: "repo", Title: "Repo", Ref: "refs/heads/main", Path: t.TempDir(), Release: Policy{Enabled: true, Target: "production", Criterion: "deploy"}}}
+	save := func(v any) {
+		t.Helper()
+		if err := m.app.Save(v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save(p)
+	at := time.Unix(123556, 0).UTC()
+	task := p.Tasks[0]
+	task.Updated = at
+	task.Status = "doing"
+	task.Remind = at
+	save(&task)
+	d := Decision{Doc: markdown.Fresh("decision"), Title: "Decision", Outcome: "Test", Project: p.ID, Task: task.ID, Recorded: at}
+	save(&d)
+	a := AgentRun{Doc: markdown.Fresh("run"), Task: task.ID, Project: p.ID, Repo: "repo", Tool: "opencode", Mode: "run", Start: at, Status: "unverified"}
+	a.ID = "run-" + a.ID
+	save(&a)
+	a.Status = "success"
+	a.End = at.Add(time.Second)
+	save(&a)
+	ev := Event{Doc: markdown.Fresh("release"), Project: p.ID, Repo: "repo", Target: "production", Criterion: "deploy", Source: "manual", SHA: strings.Repeat("a", 40), Version: "1", Recorded: at, Released: at}
+	if _, err := m.app.Append(ev, m.app.Load().Find(p.ID).Hash); err != nil {
+		t.Fatal(err)
+	}
+	s := m.app.Commands
+	if err := s.Save(p.ID, "", "fail", "workspace", "---\nschema: 1\nkind: command\nid: fail\ntitle: Fail\nscope: workspace\nexecutor: process\ncwd: repo\nprogram: false\ntimeout_seconds: 10\n---\n", ""); err != nil {
+		t.Fatal(err)
+	}
+	q := command.Request{Project: p.ID, Name: "workspace/fail", Task: &command.TaskRef{Scope: "project", Owner: p.ID, ID: task.ID}}
+	for range 2 {
+		plan, e := s.Plan(t.Context(), q)
+		if e != nil {
+			t.Fatal(e)
+		}
+		r := s.Execute(t.Context(), plan, func(context.Context, command.Review) bool { return true }, nil)
+		if r.State != "failed" {
+			t.Fatal(plan.Lines(), r.Lines())
+		}
+	}
+	m.app.Commands = command.New(m.app.Store)
+	m.C = m.app.Scan(t.Context(), "")
+	p = m.C.Find(m.project)
+	if len(p.Changes) != 1 || len(feed(p, 2)) != 1 || len(feed(p, 4)) != 1 || len(feed(p, 5)) != 1 || len(feed(p, 6)) != 2 || p.Invalid {
+		t.Fatal(feed(p, 0), m.C.Diagnostics)
+	}
+	seen := map[string]bool{}
+	for _, reason := range p.Reasons {
+		if id, ok := reason.Facts["run_id"].(string); ok {
+			m.jump(reason)
+			if !strings.Contains(view(m), id) {
+				t.Fatal(view(m))
+			}
+			press(m, "esc")
+			seen[id] = true
+		} else if reason.Task != "" {
+			seen["reminder"] = true
+		} else if reason.Repo != "" {
+			seen["release"] = true
+		}
+	}
+	if len(seen) != 4 {
+		t.Fatal(p.Reasons)
+	}
+}
+
+func TestPalettePendingAndSelection(t *testing.T) {
+	m := taskModel(t)
+	p := m.C.Find(m.project)
+	q := *p
+	q.Doc = markdown.Fresh("project")
+	q.Title = "Other"
+	if err := m.app.Save(&q); err != nil {
+		t.Fatal(err)
+	}
+	press(m, "0")
+	m.C = m.app.Scan(m.ctx, "")
+	want := m.visible()[0].ID
+	press(m, ":", "push git")
+	m.row = 1
+	press(m, "enter")
+	if !strings.Contains(view(m), want) {
+		t.Fatal(view(m))
+	}
+	press(m, "esc", "esc")
+	intent := filepath.Join(m.app.Home, ".phub-pending")
+	if err := os.WriteFile(intent, []byte("leave untouched"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	press(m, "ctrl+p", "enter")
+	if !strings.Contains(view(m), "WORKSPACE_BUSY") {
+		t.Fatal(view(m))
+	}
+	if b, _ := os.ReadFile(intent); string(b) != "leave untouched" {
+		t.Fatal("recovered")
+	}
+}
+func TestC32C35CommandTimeline(t *testing.T) {
+	m := taskModel(t)
+	p := m.C.Find(m.project)
+	p.Commands = []CommandSummary{{ID: "run1", Title: "Build", State: "failed"}, {ID: "run2", Title: "Build", State: "uncertain"}}
+	p.CommandReasons()
+	if len(p.Reasons) != 2 || reasonKey(p.Reasons[0]) == reasonKey(p.Reasons[1]) {
+		t.Fatal(p.Reasons)
+	}
+	if len(feed(p, 6)) != 2 || len(feed(p, 5)) != 0 || len(feed(p, 2)) != 0 {
+		t.Fatal(feed(p, 0))
+	}
+	m.jump(p.Reasons[0])
+	if m.modal == nil || !strings.Contains(view(m), "run1") {
+		t.Fatal(view(m))
+	}
+}
+func TestC36CommandTabs(t *testing.T) {
+	defer i18n.Use(i18n.Current())
+	m := taskModel(t)
+	m.app.Configure()
+	t.Setenv("NO_COLOR", "1")
+	for _, pack := range append(m.app.Packs, i18n.Pack{Code: "zz", Messages: map[string]string{"Commands": strings.Repeat("Long", 30)}}) {
+		i18n.Use(pack)
+		for _, w := range []int{80, 120} {
+			size(m, w, w*3/10)
+			press(m, "6")
+			if !strings.Contains(view(m), "▸ 6 ") || len(sources()) != 7 {
+				t.Fatal(view(m))
+			}
+			for _, h := range m.hits {
+				if h.key == "7" {
+					m.mouse(h.x, h.y)
+					break
+				}
+			}
+			if m.page != "7" {
+				t.Fatal(view(m))
+			}
+			_ = view(m)
+			for _, h := range m.hits {
+				if h.key == "source" && h.row == 6 {
+					if h.x+h.w > w {
+						t.Fatal("clipped filter")
+					}
+					m.mouse(h.x, h.y)
+					break
+				}
+			}
+			if m.source != 6 || !strings.Contains(view(m), "▸ ") {
+				t.Fatal(view(m))
+			}
+			press(m, "3", "n", "x:y")
+			if m.modal.values()[0] != "x:y" {
+				t.Fatal(view(m))
+			}
+			press(m, "esc", "tab", "enter")
+		}
+	}
+}

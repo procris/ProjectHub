@@ -1,0 +1,304 @@
+// Package command owns inert discovery, planning and explicitly approved runs.
+package command
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	. "example.com/projecthub/internal/domain"
+	"example.com/projecthub/internal/i18n"
+	"example.com/projecthub/internal/storage/markdown"
+	"fmt"
+	"go.yaml.in/yaml/v3"
+	"io/fs"
+	"os"
+	"regexp"
+	"runtime"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+)
+
+const Builtin = "builtin/push-git"
+
+type Service struct {
+	Store         markdown.Store
+	Now           func() time.Time
+	mu            sync.Mutex
+	trusted       map[string]bool
+	beforeJournal func(EventRecord) error
+}
+
+func New(s markdown.Store) *Service {
+	return &Service{Store: s, Now: func() time.Time { return time.Now().UTC() }, trusted: map[string]bool{}}
+}
+func (s *Service) Revoke()   { s.mu.Lock(); defer s.mu.Unlock(); clear(s.trusted) }
+func digest(b []byte) string { return fmt.Sprintf("%x", sha256.Sum256(b)) }
+func fingerprint(v any) string {
+	b, err := json.Marshal(v)
+	if err != nil {
+		panic(err)
+	}
+	return digest(b)
+}
+
+type Program struct {
+	Program string   `yaml:"program"`
+	Args    []string `yaml:"args"`
+}
+type Step struct {
+	Use         string `yaml:"use"`
+	Command     string `yaml:"command,omitempty"`
+	Strategy    string `yaml:"strategy,omitempty"`
+	MessageFrom string `yaml:"message_from,omitempty"`
+}
+type Definition struct {
+	Schema                                        int
+	Kind, ID, Title, Scope, Executor, Cwd, Select string
+	OnError                                       string `yaml:"on_error"`
+	Program                                       `yaml:",inline"`
+	Platforms                                     map[string]Program
+	Timeout                                       int      `yaml:"timeout_seconds"`
+	Env                                           []string `yaml:"env_allow"`
+	Steps                                         []Step
+	Disabled                                      bool
+	Metadata                                      map[string]any
+}
+type Entry struct {
+	Key         string     `json:"command_id"`
+	Title       string     `json:"title"`
+	Path        string     `json:"path,omitempty"`
+	Problem     string     `json:"problem,omitempty"`
+	Hash        string     `json:"fingerprint"`
+	Description string     `json:"-"`
+	Text        string     `json:"-"`
+	Repo        string     `json:"repo_id,omitempty"`
+	Def         Definition `json:"-"`
+}
+
+var variable = regexp.MustCompile(`\$\{([^{}]*)\}`)
+var envName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+var variables = []string{"project.id", "project.title", "repo.id", "repo.path", "task.id", "version.current", "version.next"}
+
+func validProgram(p Program) bool {
+	if p.Program == "" || strings.Contains(p.Program, "${") || Safe(p.Program) != p.Program {
+		return false
+	}
+	for _, arg := range p.Args {
+		if strings.ContainsRune(arg, 0) || strings.Contains(variable.ReplaceAllString(arg, ""), "${") {
+			return false
+		}
+		for _, m := range variable.FindAllStringSubmatch(arg, -1) {
+			if !slices.Contains(variables, m[1]) {
+				return false
+			}
+		}
+	}
+	return true
+}
+func decode(e *Entry) string {
+	head, body, err := markdown.SplitDocument([]byte(e.Text))
+	if err != nil {
+		return "INVALID_YAML"
+	}
+	e.Description = body
+	dec := yaml.NewDecoder(strings.NewReader(head))
+	dec.KnownFields(true)
+	var d Definition
+	if dec.Decode(&d) != nil {
+		return "INVALID_FIELDS"
+	}
+	e.Def = d
+	e.Title = redact(d.Title)
+	parts := strings.Split(e.Key, "/")
+	if d.Schema != 1 || d.Kind != "command" || d.ID != parts[len(parts)-1] || d.Scope != parts[0] || strings.TrimSpace(d.Title) == "" || Safe(d.Title) != d.Title {
+		return "INVALID_SCOPE"
+	}
+	if d.Disabled {
+		return "DISABLED"
+	}
+	if d.Executor == "process" {
+		if d.Timeout < 1 || d.Timeout > 86400 || d.Cwd != "repo" && (d.Cwd != "workspace" || d.Scope != "workspace") || len(d.Steps) > 0 || d.Select != "" || d.OnError != "" {
+			return "INVALID_PROCESS"
+		}
+		for _, name := range d.Env {
+			if !envName.MatchString(name) {
+				return "INVALID_ENV"
+			}
+		}
+		for osName, p := range d.Platforms {
+			if !slices.Contains([]string{"linux", "darwin", "windows"}, osName) || !validProgram(p) {
+				return "INVALID_PLATFORM"
+			}
+		}
+		if override, ok := d.Platforms[runtime.GOOS]; ok {
+			e.Def.Program = override
+		}
+		if !validProgram(e.Def.Program) || d.Program.Program != "" && !validProgram(d.Program) {
+			return "INVALID_PROGRAM"
+		}
+		return ""
+	}
+	if d.Executor != "workflow" || len(d.Steps) == 0 || d.OnError != "stop" || d.Select != "changed_repositories" && d.Select != "explicit" || d.Cwd != "" || d.Timeout != 0 || d.Program.Program != "" || len(d.Args)+len(d.Env)+len(d.Platforms) > 0 {
+		return "INVALID_WORKFLOW"
+	}
+	stage := -1
+	for _, st := range d.Steps {
+		if st.Use == "process" {
+			if st.Command == "" || stage >= 3 || st.Strategy != "" || st.MessageFrom != "" {
+				return "INVALID_STEP"
+			}
+			continue
+		}
+		n := slices.Index([]string{"preflight", "bump", "validate", "commit", "push"}, st.Use)
+		if n < 0 || n <= stage || st.Command != "" || st.Strategy != "" && (n != 1 || st.Strategy != "patch") || st.MessageFrom != "" && (n != 3 || st.MessageFrom != "user") || n == 4 && stage != 3 {
+			return "INVALID_STEP"
+		}
+		stage = n
+	}
+	return ""
+}
+func identity(project, repo, id, scope string) (string, string, error) {
+	if !ID(project) || !ID(id) {
+		return "", "", errors.New("INVALID_ID")
+	}
+	base := "projects/" + project + "/commands/"
+	switch scope {
+	case "workspace":
+		return "workspace/" + id, "commands/" + id + ".md", nil
+	case "project":
+		return "project/" + project + "/" + id, base + id + ".md", nil
+	case "repo":
+		if ID(repo) {
+			return "repo/" + project + "/" + repo + "/" + id, base + repo + "/" + id + ".md", nil
+		}
+	}
+	return "", "", errors.New("INVALID_SCOPE")
+}
+func (s *Service) Save(project, repo, id, scope, text, hash string) error {
+	key, path, err := identity(project, repo, id, scope)
+	if err != nil {
+		return err
+	}
+	p := s.Store.Load().Find(project)
+	if p == nil || scope == "repo" && p.Repo(repo) == nil {
+		return errors.New("INVALID_SCOPE")
+	}
+	e := Entry{Key: key, Text: text}
+	if code := decode(&e); code != "" && code != "DISABLED" {
+		return errors.New(code)
+	}
+	return s.Store.WriteCommandFile(path, hash, text)
+}
+func (s *Service) Disable(e Entry) error {
+	if e.Path == "" || e.Hash == "" {
+		return errors.New("READ_ONLY")
+	}
+	nl := "\n"
+	if strings.HasPrefix(e.Text, "---\r\n") {
+		nl = "\r\n"
+	}
+	head, body, err := markdown.SplitDocument([]byte(e.Text))
+	if err != nil {
+		return err
+	}
+	re := regexp.MustCompile(`(?m)^disabled:[^\r\n]*`)
+	if re.MatchString(head) {
+		head = re.ReplaceAllString(head, "disabled: true")
+	} else {
+		head += nl + "disabled: true"
+	}
+	return s.Store.WriteCommandFile(e.Path, e.Hash, "---"+nl+head+nl+"---"+nl+body)
+}
+func (s *Service) List(p *Project) []Entry {
+	b := Entry{Key: Builtin, Title: "push git", Hash: digest([]byte("push-git:1")), Def: Definition{Executor: "workflow", Select: "changed_repositories"}}
+	for _, use := range []string{"preflight", "bump", "validate", "commit", "push"} {
+		b.Def.Steps = append(b.Def.Steps, Step{Use: use})
+	}
+	out := []Entry{b}
+	if p == nil || !ID(p.ID) {
+		return nil
+	}
+	root, err := os.OpenRoot(s.Store.Home)
+	if err != nil {
+		return out
+	}
+	defer root.Close()
+	discover := func(scope, repo string) {
+		_, sample, _ := identity(p.ID, repo, "sample", scope)
+		dir := strings.TrimSuffix(sample, "/sample.md")
+		entries, err := fs.ReadDir(root.FS(), dir)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			out = append(out, Entry{Path: dir, Title: scope, Problem: "UNREADABLE"})
+			return
+		}
+		for _, file := range entries {
+			id, ok := strings.CutSuffix(file.Name(), ".md")
+			if !ok {
+				continue
+			}
+			key, path, err := identity(p.ID, repo, id, scope)
+			e := Entry{Key: key, Path: path, Title: Safe(id), Repo: repo}
+			info, statErr := file.Info()
+			if err != nil || statErr != nil || !info.Mode().IsRegular() || info.Size() > 1<<20 {
+				e.Problem = "INVALID_FILE"
+				e.Path = Safe(dir + "/" + file.Name())
+			} else if data, err := root.ReadFile(path); err != nil {
+				e.Problem = "UNREADABLE"
+			} else {
+				e.Text = string(data)
+				e.Hash = digest(data)
+				e.Problem = decode(&e)
+				if e.Problem == "" && e.Def.Executor == "process" {
+					if _, err := binary(e.Def.Program.Program, s.Store.Home); err != nil {
+						e.Problem = "PROGRAM_UNAVAILABLE"
+					}
+				}
+			}
+			out = append(out, e)
+		}
+	}
+	discover("workspace", "")
+	discover("project", "")
+	for _, r := range p.Active() {
+		discover("repo", r.ID)
+	}
+	for i, e := range out {
+		if e.Problem != "" {
+			continue
+		}
+		for _, step := range e.Def.Steps {
+			if step.Use == "process" {
+				q, err := lookup(out, step.Command)
+				if err != nil || q.Key != step.Command || q.Problem != "" || q.Def.Executor != "process" {
+					out[i].Problem = "INVALID_REFERENCE"
+				}
+			}
+		}
+	}
+	return out
+}
+func lookup(entries []Entry, key string) (Entry, error) {
+	var matches []string
+	var found Entry
+	for _, e := range entries {
+		if key == e.Key && key != "" {
+			return e, nil
+		}
+		if strings.EqualFold(key, e.Title) && key != "" {
+			found = e
+			matches = append(matches, e.Key)
+		}
+	}
+	if len(matches) == 1 {
+		return found, nil
+	}
+	if len(matches) > 1 {
+		return Entry{}, fmt.Errorf("%s: %s", i18n.T("Ambiguous command"), strings.Join(matches, ", "))
+	}
+	return Entry{}, errors.New(i18n.T("Unknown command"))
+}
+
+type Approve func(context.Context, Review) bool

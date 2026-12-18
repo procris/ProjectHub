@@ -17,6 +17,8 @@ type field struct {
 	multi                    bool
 }
 type dialog struct {
+	onKey                  func(string, tea.Msg) bool
+	cancel                 func() tea.Cmd
 	manual                 bool
 	kind, title, hint, err string
 	idx, scroll            int
@@ -125,7 +127,13 @@ func (m *Model) dialogKey(k string, msg tea.Msg) tea.Cmd {
 	if d.wait {
 		return nil
 	}
+	if d.onKey != nil && d.onKey(k, msg) {
+		return nil
+	}
 	if k == "esc" {
+		if d.cancel != nil {
+			return d.cancel()
+		}
 		if d.kind == "init" {
 			return tea.Quit
 		}
