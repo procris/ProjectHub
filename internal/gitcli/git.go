@@ -1,0 +1,305 @@
+package gitcli
+
+import (
+	"context"
+	"errors"
+	. "example.com/projecthub/internal/domain"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+)
+
+var slots = make(chan struct{}, 4)
+
+type client struct {
+	ctx    context.Context
+	dir    string
+	config []string
+}
+
+func (g client) run(args ...string) (string, error) {
+	select {
+	case slots <- struct{}{}:
+		defer func() { <-slots }()
+	case <-g.ctx.Done():
+		return "", g.ctx.Err()
+	}
+	ctx, cancel := context.WithTimeout(g.ctx, 10*time.Second)
+	defer cancel()
+	base := []string{"--no-optional-locks", "--no-replace-objects", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=", "-c", "log.showSignature=false", "-c", "submodule.recurse=false"}
+	cmd := exec.CommandContext(ctx, "git", append(append(base, g.config...), args...)...)
+	cmd.Dir = g.dir
+	for _, v := range os.Environ() {
+		if !strings.HasPrefix(strings.ToUpper(v), "GIT_") {
+			cmd.Env = append(cmd.Env, v)
+		}
+	}
+	cmd.Env = append(cmd.Env, "GIT_TERMINAL_PROMPT=0", "GIT_ALLOW_PROTOCOL=", "GIT_NO_LAZY_FETCH=1", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull, "LC_ALL=C")
+	cmd.WaitDelay = time.Second
+	b, err := cmd.Output()
+	if ctx.Err() != nil {
+		return "", ctx.Err()
+	}
+	if ee, ok := err.(*exec.ExitError); ok {
+		return "", fmt.Errorf("git %s: %s: %w", args[0], Safe(strings.TrimSpace(string(ee.Stderr))), err)
+	}
+	return strings.TrimSuffix(string(b), "\n"), err
+}
+func exit(err error, n int) bool {
+	var e *exec.ExitError
+	return errors.As(err, &e) && e.ExitCode() == n
+}
+func Version(ctx context.Context) (string, error) { return (client{ctx: ctx}).run("--version") }
+func (g client) root() error {
+	if !filepath.IsAbs(g.dir) {
+		return errors.New("нужен абсолютный путь Git")
+	}
+	s, e := g.run("rev-parse", "--show-toplevel")
+	if e != nil {
+		return e
+	}
+	a, e := os.Stat(s)
+	if e != nil {
+		return e
+	}
+	b, e := os.Stat(g.dir)
+	if e != nil {
+		return e
+	}
+	if !os.SameFile(a, b) {
+		return errors.New("укажите корень рабочего дерева, найден родительский Git")
+	}
+	return nil
+}
+func status(raw string, s *Scan) {
+	chunks := strings.Split(raw, "\x00")
+	for i := 0; i < len(chunks); i++ {
+		line := chunks[i]
+		if strings.HasPrefix(line, "# branch.head ") {
+			s.Branch = strings.TrimPrefix(line, "# branch.head ")
+		}
+		if strings.HasPrefix(line, "# branch.oid ") {
+			s.Head = strings.TrimPrefix(line, "# branch.oid ")
+		}
+		if len(line) < 3 {
+			continue
+		}
+		switch line[0] {
+		case '?':
+			s.Untracked++
+			s.Dirty++
+		case '1', '2', 'u':
+			s.Dirty++
+			if line[2] != '.' {
+				s.Staged++
+			}
+			if len(line) > 3 && line[3] != '.' {
+				s.Unstaged++
+			}
+			if line[0] == '2' {
+				i++
+			}
+		}
+	}
+}
+func (g client) log(rev string, n int) ([]Commit, error) {
+	args := []string{"log", "--no-show-signature", "--abbrev=7", "--format=%H%x00%ct%x00%s%x00%h", "-z"}
+	if n > 0 {
+		args = append(args, "-n", strconv.Itoa(n))
+	}
+	s, e := g.run(append(args, rev, "--")...)
+	if e != nil {
+		return nil, e
+	}
+	var a []Commit
+	parts := strings.Split(s, "\x00")
+	for len(parts) >= 4 {
+		sec, e := strconv.ParseInt(parts[1], 10, 64)
+		if e != nil {
+			return nil, e
+		}
+		a = append(a, Commit{SHA: parts[0], Title: Safe(parts[2]), At: time.Unix(sec, 0).UTC(), Abbrev: parts[3]})
+		parts = parts[4:]
+	}
+	return a, nil
+}
+func History(ctx context.Context, dir, sha string) ([]Commit, error) {
+	g := client{ctx: ctx, dir: dir}
+	if !SHA(sha) {
+		return nil, errors.New("нет SHA")
+	}
+	if e := g.root(); e != nil {
+		return nil, e
+	}
+	return g.log(sha, 0)
+}
+
+var prefix = regexp.MustCompile(`^[0-9a-fA-F]{4,64}$`)
+
+func Resolve(ctx context.Context, dir, sha string) (Commit, error) {
+	g := client{ctx: ctx, dir: dir}
+	if !prefix.MatchString(sha) {
+		return Commit{}, errors.New("укажите SHA коммита")
+	}
+	if err := g.root(); err != nil {
+		return Commit{}, err
+	}
+	s, e := g.run("rev-parse", "--disambiguate="+strings.ToLower(sha))
+	if e != nil {
+		return Commit{}, e
+	}
+	if !SHA(s) {
+		return Commit{}, errors.New("SHA не найден или неоднозначен")
+	}
+	typ, e := g.run("cat-file", "-t", s)
+	if e != nil || typ != "commit" {
+		return Commit{}, errors.New("объект не является коммитом")
+	}
+	a, e := g.log(s, 1)
+	if e != nil {
+		return Commit{}, e
+	}
+	if len(a) != 1 {
+		return Commit{}, errors.New("коммит недоступен")
+	}
+	return a[0], nil
+}
+func Inspect(ctx context.Context, r Repo, last Event, conflict bool) Scan {
+	s := Scan{Dir: r.Dir, Last: last}
+	g := client{ctx: ctx, dir: r.Dir}
+	c := Comparison{Base: last.SHA}
+	if err := g.read(r, &s, conflict, &c); err != nil {
+		c.Failed = true
+		s.Problem = Safe(err.Error())
+	}
+	c.Files = s.Files
+	c.Tip = s.Tip
+	s.State = Classify(r.Release, c)
+	return s
+}
+func (g client) read(r Repo, s *Scan, conflict bool, c *Comparison) error {
+	if e := g.root(); e != nil {
+		return e
+	}
+	filters, e := g.run("config", "--name-only", "--get-regexp", `^filter\..*\.(clean|process)$`)
+	if e != nil && !exit(e, 1) {
+		return e
+	}
+	if filters != "" {
+		return errors.New("локальные Git-фильтры: автоматический запуск запрещён")
+	}
+	raw, e := g.run("status", "--porcelain=v2", "-z", "--branch", "--untracked-files=all", "--ignore-submodules=all")
+	if e != nil {
+		return e
+	}
+	status(raw, s)
+	if s.Head == "(initial)" {
+		refs, e := g.run("rev-list", "--all", "--max-count=1")
+		if e != nil {
+			return e
+		}
+		if refs == "" {
+			c.Empty = true
+			return nil
+		}
+	}
+	if !Ref(r.Ref) {
+		return errors.New("некорректная локальная ветка")
+	}
+	tip, e := g.run("rev-parse", "--verify", r.Ref+"^{commit}")
+	if e != nil || !SHA(tip) {
+		return fmt.Errorf("отсутствует локальная ветка %s: %v", r.Local(), e)
+	}
+	s.Tip = tip
+	s.Log, e = g.log(tip, 5)
+	if e != nil {
+		return e
+	}
+	if !r.Release.Enabled {
+		return nil
+	}
+	if conflict {
+		return errors.New("конфликт выпусков или повреждённая история")
+	}
+	l := s.Last.SHA
+	if l == "" {
+		if r.Release.Initial == "never" {
+			s.Changes = s.Log
+			return g.count(s, tip)
+		}
+		return nil
+	}
+	if !SHA(l) {
+		return errors.New("неверный SHA выпуска")
+	}
+	if l == tip {
+		return nil
+	}
+	typ, e := g.run("cat-file", "-t", l)
+	if e != nil || typ != "commit" {
+		return errors.New("SHA выпуска недоступен, проверьте полноту клона")
+	}
+	s.BaseAbbrev, e = g.run("rev-parse", "--short=7", l)
+	if e != nil {
+		return e
+	}
+	if _, e = g.run("merge-base", "--is-ancestor", l, tip); e != nil {
+		if !exit(e, 1) {
+			return e
+		}
+		if _, e = g.run("merge-base", "--is-ancestor", tip, l); e == nil {
+			c.Behind = true
+			return nil
+		}
+		if !exit(e, 1) {
+			return e
+		}
+		shallow, e := g.run("rev-parse", "--is-shallow-repository")
+		if e != nil || shallow != "false" {
+			return errors.New("неполная история shallow")
+		}
+		c.Complete = true
+		return nil
+	}
+	rev := l + ".." + tip
+	if e = g.count(s, rev); e != nil {
+		return e
+	}
+	diff := func(flag string) (string, error) {
+		return g.run("diff", "--no-ext-diff", "--no-textconv", flag, "-z", l, tip, "--")
+	}
+	names, e := diff("--name-only")
+	if e != nil {
+		return e
+	}
+	s.Files = strings.Count(names, "\x00")
+	c.Ahead = true
+	stats, e := diff("--numstat")
+	if e != nil {
+		return e
+	}
+	for _, line := range strings.Split(stats, "\x00") {
+		fields := strings.SplitN(line, "\t", 3)
+		if len(fields) == 3 {
+			a, _ := strconv.Atoi(fields[0])
+			b, _ := strconv.Atoi(fields[1])
+			s.Plus += a
+			s.Minus += b
+		}
+	}
+	s.Changes, e = g.log(rev, 5)
+	return e
+}
+func (g client) count(s *Scan, rev string) error {
+	v, e := g.run("rev-list", "--count", rev, "--")
+	if e != nil {
+		return e
+	}
+	s.Count, e = strconv.Atoi(v)
+	return e
+}

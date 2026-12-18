@@ -1,0 +1,202 @@
+package cli
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"example.com/projecthub/internal/application"
+	. "example.com/projecthub/internal/domain"
+	"example.com/projecthub/internal/gitcli"
+	"example.com/projecthub/internal/storage/markdown"
+	"flag"
+	"fmt"
+	"io"
+	"strings"
+	"time"
+)
+
+const Help = `ProjectHub v0.1.0 · phub [--home DIR] [команда]
+Без команды: интерактивный каталог. PHUB_HOME или ~/.projecthub.
+demo   демонстрация в памяти без записи и запуска программ
+init   создать каталог
+doctor диагностика
+check [--project ID] [--json]
+release history --project ID [--repo ID] [--json]
+release record --project ID --repo ID --target TARGET --version VERSION --sha SHA --released-at RFC3339 [--evidence URL] [--comment TEXT] --confirm
+release void --project ID --id RELEASE_ID --reason TEXT --confirm
+check: 0 чисто, 1 требуется внимание, 2 ошибка.`
+
+type UI func(application.App, bool) error
+
+func Run(ctx context.Context, args []string, out, stderr io.Writer, ui UI) int {
+	fail := func(err any) int { fmt.Fprintln(stderr, Safe(fmt.Sprint(err))); return 2 }
+	if len(args) == 1 && args[0] == "demo" {
+		if e := ui(application.App{}, true); e != nil {
+			return fail(e)
+		}
+		return 0
+	}
+	global := flag.NewFlagSet("phub", flag.ContinueOnError)
+	global.SetOutput(io.Discard)
+	home := global.String("home", "", "")
+	if e := global.Parse(args); e != nil {
+		if errors.Is(e, flag.ErrHelp) {
+			fmt.Fprintln(out, Help)
+			return 0
+		}
+		return fail(e)
+	}
+	a, e := application.New(*home)
+	if e != nil {
+		return fail(e)
+	}
+	args = global.Args()
+	if len(args) == 0 {
+		if e := ui(a, false); e != nil {
+			return fail(e)
+		}
+		return 0
+	}
+	cmd, args := args[0], args[1:]
+	if cmd == "release" && len(args) > 0 {
+		cmd += " " + args[0]
+		args = args[1:]
+	}
+	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	var project, repo, date, comment string
+	var machine, confirm bool
+	ev := Event{}
+	switch cmd {
+	case "check", "release history":
+		fs.BoolVar(&machine, "json", false, "")
+		if cmd != "check" {
+			fs.StringVar(&repo, "repo", "", "")
+		}
+	case "release record":
+		ev.Doc = markdown.Fresh("release")
+		for k, v := range map[string]*string{"repo": &ev.Repo, "target": &ev.Target, "version": &ev.Version, "sha": &ev.SHA, "released-at": &date, "comment": &comment, "evidence": &ev.Evidence} {
+			fs.StringVar(v, k, "", "")
+		}
+	case "release void":
+		ev.Doc = markdown.Fresh("release_void")
+		fs.StringVar(&ev.ReleaseID, "id", "", "")
+		fs.StringVar(&ev.Reason, "reason", "", "")
+	case "init", "doctor":
+	default:
+		return fail("Неизвестная команда · phub --help")
+	}
+	if cmd == "check" || strings.HasPrefix(cmd, "release ") {
+		fs.StringVar(&project, "project", "", "")
+	}
+	if ev.Kind != "" {
+		fs.BoolVar(&confirm, "confirm", false, "")
+	}
+	if e = fs.Parse(args); errors.Is(e, flag.ErrHelp) {
+		fmt.Fprintln(out, Help)
+		return 0
+	} else if e != nil {
+		return fail(e)
+	}
+	if fs.NArg() != 0 {
+		return fail("лишние аргументы")
+	}
+	if cmd == "init" {
+		if e := a.Init(); e != nil {
+			return fail(e)
+		}
+		fmt.Fprintln(out, Safe(a.Home))
+		return 0
+	}
+	if cmd == "doctor" || cmd == "check" {
+		c := a.Scan(ctx, project)
+		code := 0
+		if cmd == "doctor" {
+			git, err := gitcli.Version(ctx)
+			if err != nil {
+				c.Diagnostics = append(c.Diagnostics, Safe(err.Error()))
+			}
+			fmt.Fprintln(out, Safe(a.Home), a.Machine, Safe(git))
+			for k, v := range c.Machine.Roots {
+				fmt.Fprintln(out, k, Safe(v))
+			}
+		}
+		projects := []any{}
+		for _, p := range c.Projects {
+			if p.Stage == "archived" && project == "" && cmd == "check" {
+				continue
+			}
+			if len(p.Reasons) > 0 {
+				code = 1
+			}
+			repos := []any{}
+			for _, r := range p.Active() {
+				repos = append(repos, map[string]any{"id": r.ID, "state": r.State, "ref": r.Ref, "tip": r.Tip, "head": r.Head, "branch": r.Branch, "staged": r.Staged, "unstaged": r.Unstaged, "untracked": r.Untracked, "files": r.Files, "commits": r.Count})
+			}
+			projects = append(projects, map[string]any{"id": p.ID, "title": p.Title, "reasons": p.Reasons, "repositories": repos})
+			if !machine {
+				for _, r := range p.Reasons {
+					fmt.Fprintln(out, p.ID, r.Code, Safe(r.Message), "·", r.Action)
+				}
+			}
+		}
+		if machine {
+			if e = json.NewEncoder(out).Encode(map[string]any{"schema": 1, "checked_at": c.Checked, "projects": projects, "diagnostics": c.Diagnostics}); e != nil {
+				return fail(e)
+			}
+		}
+		if len(c.Diagnostics) > 0 {
+			for _, d := range c.Diagnostics {
+				fmt.Fprintln(stderr, Safe(d))
+			}
+			return 2
+		}
+		if cmd == "doctor" {
+			return 0
+		}
+		return code
+	}
+	if !ID(project) {
+		return fail("нужен --project ID")
+	}
+	c := a.Load()
+	p := c.Find(project)
+	if p == nil {
+		return fail("проект не найден")
+	}
+	if cmd == "release history" {
+		if repo != "" && p.Repo(repo) == nil {
+			return fail("репозиторий не найден")
+		}
+		events := application.History(p, repo)
+		if machine {
+			if e = json.NewEncoder(out).Encode(events); e != nil {
+				return fail(e)
+			}
+		} else {
+			for _, v := range events {
+				fmt.Fprintln(out, Safe(application.Describe(v)))
+			}
+		}
+		if p.Invalid {
+			return fail("история повреждена · phub doctor")
+		}
+		return 0
+	}
+	if !confirm {
+		return fail("Для записи факта требуется --confirm. Деплой не запускается.")
+	}
+	if ev.Kind == "release" {
+		ev.Body = comment
+		ev.Released, e = time.Parse(time.RFC3339, date)
+		if e != nil {
+			return fail(e)
+		}
+	}
+	id, e := a.Record(ctx, p, c.Machine.Roots, ev)
+	if e != nil {
+		return fail(e)
+	}
+	fmt.Fprintln(out, id)
+	return 0
+}

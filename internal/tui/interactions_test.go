@@ -1,0 +1,326 @@
+package tui
+
+import (
+	tea "charm.land/bubbletea/v2"
+	"context"
+	"example.com/projecthub/internal/application"
+	. "example.com/projecthub/internal/domain"
+	"github.com/charmbracelet/x/ansi"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func size(m *Model, w, h int) { m.Update(tea.WindowSizeMsg{Width: w, Height: h}) }
+func press(m *Model, keys ...string) tea.Cmd {
+	var cmd tea.Cmd
+	for _, k := range keys {
+		code, ok := map[string]rune{"enter": tea.KeyEnter, "esc": tea.KeyEsc, "tab": tea.KeyTab, "down": tea.KeyDown, "up": tea.KeyUp, "right": tea.KeyRight, "end": tea.KeyEnd, "home": tea.KeyHome}[k]
+		if ok {
+			_, cmd = m.Update(tea.KeyPressMsg{Code: code})
+			continue
+		}
+		if strings.HasPrefix(k, "ctrl+") {
+			_, cmd = m.Update(tea.KeyPressMsg{Code: []rune(k)[5], Mod: tea.ModCtrl})
+			continue
+		}
+		for _, r := range k {
+			_, cmd = m.Update(tea.KeyPressMsg{Text: string(r), Code: r})
+		}
+	}
+	return cmd
+}
+func view(m *Model) string { return ansi.Strip(m.View().Content) }
+func TestUI02(t *testing.T) {
+	t.Setenv("TERM", "xterm-256color")
+	t.Setenv("NO_COLOR", "")
+	os.Unsetenv("NO_COLOR")
+	m := New(Demo())
+	size(m, 120, 36)
+	raw := m.View().Content
+	for _, s := range []string{"48;2;120;222;187", "38;2;120;222;187", "38;2;69;81;105", "38;2;234;195;124", "48;2;21;25;35"} {
+		if !strings.Contains(raw, s) {
+			t.Fatal(s)
+		}
+	}
+	press(m, "enter", "2")
+	body := view(m)
+	for _, i := range []int{4, 16} {
+		if !strings.Contains(strings.Split(m.View().Content, "\n")[i-1], "48;2;38;62;67") {
+			t.Fatal(i)
+		}
+	}
+	press(m, "T")
+	if view(m) != body {
+		t.Fatal("light")
+	}
+	press(m, "t")
+	if m.View().Content != body {
+		t.Fatal("mono")
+	}
+	press(m, "t")
+	t.Setenv("NO_COLOR", "1")
+	if m.View().Content != body {
+		t.Fatal("NO_COLOR")
+	}
+}
+func TestUI03(t *testing.T) {
+	m := New(Demo())
+	m.C.Projects = m.C.Projects[:5]
+	p := m.C.Projects[0]
+	p.Title = strings.Repeat("界е\u0301ящик", 22) + "\x1b[2J"
+	p.Next = strings.Repeat("中", 70)
+	for _, s := range [][2]int{{80, 24}, {89, 30}, {90, 30}, {100, 30}, {119, 36}, {120, 36}, {140, 45}, {160, 45}} {
+		size(m, s[0], s[1])
+		for _, k := range []string{"0", "enter", "2", "3", "7", "0"} {
+			press(m, k)
+			lines := strings.Split(view(m), "\n")
+			if len(lines) != s[1] {
+				t.Fatal(s)
+			}
+			for j, line := range lines {
+				if width(line) != s[0] || strings.Contains(line, "\x1b") {
+					t.Errorf("%v:%d width %d %q", s, j, width(line), line)
+				}
+			}
+		}
+	}
+	press(m, "end")
+	size(m, 60, 10)
+	if !strings.Contains(view(m), "80") {
+		t.Fatal("tiny")
+	}
+	size(m, 120, 36)
+	if m.row != 4 {
+		t.Fatal("focus")
+	}
+}
+func TestUI04(t *testing.T) {
+	m := New(Demo())
+	size(m, 120, 36)
+	press(m, "enter", "enter", "R")
+	if m.page != "2" || m.modal == nil || !strings.Contains(view(m), "Frontend") {
+		t.Fatal(view(m))
+	}
+	press(m, "esc")
+	if m.modal != nil || len(reasons(m.C)) != 3 {
+		t.Fatal("отмена")
+	}
+	press(m, "r", "tab", "1.7.0", "ctrl+g", "ctrl+s")
+	if m.modal == nil || m.modal.kind != "confirm" || !strings.Contains(view(m), "Запись факта не запускает деплой") {
+		t.Fatal(view(m))
+	}
+	press(m, "enter")
+	if m.modal.kind != "form" {
+		t.Fatal("по умолчанию возврат")
+	}
+	press(m, "ctrl+s", "tab", "enter")
+	if len(reasons(m.C)) != 2 || !strings.Contains(view(m), "3 / 3 актуальны") {
+		t.Fatal(view(m))
+	}
+	id := m.project
+	press(m, "7")
+	if !strings.Contains(view(m), "1.7.0") || m.project != id {
+		t.Fatal(view(m))
+	}
+	press(m, "1")
+	if strings.Contains(view(m), "Требует внимания") {
+		t.Fatal("баннер")
+	}
+	press(m, "0")
+	if !strings.Contains(view(m), "[!] 2") {
+		t.Fatal(view(m))
+	}
+	press(m, "enter", "2", "h", "v", "ошибка", "ctrl+s", "tab", "enter")
+	if len(reasons(m.C)) != 3 {
+		t.Fatal(view(m))
+	}
+}
+func TestUI05And06(t *testing.T) {
+	m := New(Demo())
+	size(m, 120, 36)
+	press(m, "right", "/", "нет совпадений", "enter", "enter")
+	if !strings.Contains(view(m), "Совпадений нет") || m.project != "" {
+		t.Fatal(view(m))
+	}
+	press(m, "esc", "/", "Japan", "enter", "tab", "enter", "esc")
+	if !m.list || m.query != "Japan" {
+		t.Fatal(m.position)
+	}
+	press(m, "esc", "n", "0r!q?тест")
+	size(m, 80, 24)
+	if m.modal.values()[0] != "0r!q?тест" || !strings.Contains(view(m), "тест") {
+		t.Fatal(view(m))
+	}
+	press(m, "esc", "enter")
+	if m.modal.values()[0] != "0r!q?тест" {
+		t.Fatal("потерян ввод")
+	}
+	press(m, "esc", "tab", "enter")
+	size(m, 120, 36)
+	press(m, "tab")
+	click := func(x, y int) { m.View(); m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft}) }
+	click(45, 10)
+	if m.project != "project-1" {
+		t.Fatal(m.position)
+	}
+	click(17, 3)
+	if m.page != "2" {
+		t.Fatal(m.position)
+	}
+	press(m, "!")
+	click(1, 1)
+	if m.modal == nil || m.page != "2" {
+		t.Fatal("подложка")
+	}
+	press(m, "esc", "0")
+	size(m, 90, 24)
+	press(m, "end")
+	click(4, 9)
+	if m.project != "project-4" {
+		t.Fatal(m.position)
+	}
+	press(m, "0")
+	m.C.Projects[4].Stage = "archived"
+	press(m, "f", "end", "enter")
+	if len(m.visible()) != 1 || m.visible()[0].ID != "project-4" {
+		t.Fatal(m.position)
+	}
+}
+func TestUI07(t *testing.T) {
+	m := New(Catalog{Checked: time.Now()})
+	size(m, 80, 24)
+	m.busy = true
+	if !strings.Contains(view(m), "Проверяется") {
+		t.Fatal(view(m))
+	}
+	m.generation = 3
+	m.Update(snapshot{2, Demo()})
+	if len(m.C.Projects) != 0 {
+		t.Fatal("устаревший результат")
+	}
+	m.busy = false
+	press(m, "n", "Тест", "ctrl+s", "enter", "2")
+	if !strings.Contains(view(m), "Нет отслеживаемых") {
+		t.Fatal(view(m))
+	}
+	press(m, "h")
+	if !strings.Contains(view(m), "Нет записей") {
+		t.Fatal(view(m))
+	}
+	press(m, "esc", "?")
+	if strings.Contains(view(m), "Kanban") {
+		t.Fatal("будущая версия")
+	}
+}
+func TestCreateAndConflict(t *testing.T) {
+	a, e := application.New(t.TempDir())
+	if e != nil {
+		t.Fatal(e)
+	}
+	if e = a.Init(); e != nil {
+		t.Fatal(e)
+	}
+	ctx := context.Background()
+	m := New(a.Scan(ctx, ""))
+	m.app = a
+	m.demo = false
+	size(m, 80, 24)
+	save := func() {
+		t.Helper()
+		cmd := press(m, "ctrl+s")
+		if cmd == nil {
+			t.Fatal(view(m))
+		}
+		m.Update(cmd())
+		if m.modal != nil {
+			t.Fatal(view(m))
+		}
+		m.Update(snapshot{m.generation, a.Scan(ctx, "")})
+	}
+	press(m, "n", "Проект")
+	save()
+	press(m, "enter", "3", "n", "Задача", "tab", "tab", "tab", "tab", "tab", "Описание", "enter", "- [ ] Принято")
+	save()
+	c := a.Scan(ctx, "")
+	p := c.Projects[0]
+	if len(p.Filter("")) != 1 || p.Tasks[0].Body != "Описание\n- [ ] Принято" {
+		t.Fatal(p.Tasks)
+	}
+	press(m, "e", " черновик")
+	task := p.Tasks[0]
+	task.Title = "Извне"
+	if e = a.Save(&task); e != nil {
+		t.Fatal(e)
+	}
+	cmd := press(m, "ctrl+s")
+	m.Update(cmd())
+	if m.modal == nil || !strings.Contains(m.modal.err, "конфликт") || !strings.Contains(m.modal.values()[0], "черновик") {
+		t.Fatal(view(m))
+	}
+}
+
+func TestRecordFromTUI(t *testing.T) {
+	dir := t.TempDir()
+	git := func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-c", "user.name=test", "-c", "user.email=test@example.invalid"}, args...)...)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1")
+		b, e := cmd.CombinedOutput()
+		if e != nil {
+			t.Fatalf("%v: %s", e, b)
+		}
+		return strings.TrimSpace(string(b))
+	}
+	git("init", "-b", "main")
+	if e := os.WriteFile(filepath.Join(dir, "x"), []byte("x"), 0600); e != nil {
+		t.Fatal(e)
+	}
+	git("add", "x")
+	git("commit", "-m", "Релиз")
+	sha := git("rev-parse", "HEAD")
+	a, e := application.New(t.TempDir())
+	if e != nil {
+		t.Fatal(e)
+	}
+	if e = a.Init(); e != nil {
+		t.Fatal(e)
+	}
+	p := &Project{Stage: "active", Repos: []Repo{{Title: "Web", ID: "web", Ref: "refs/heads/main", Path: dir, Release: Policy{Enabled: true, Target: "production", Criterion: "deploy", Initial: "never"}}}}
+	p.Doc = Doc{Schema: 1, Kind: "project", ID: "p"}
+	p.Title = "Тест"
+	p.Created = time.Now().UTC()
+	p.Updated = p.Created
+	if e = a.Save(p); e != nil {
+		t.Fatal(e)
+	}
+	ctx := context.Background()
+	m := New(a.Scan(ctx, ""))
+	m.app = a
+	m.demo = false
+	size(m, 80, 24)
+	if !strings.Contains(view(m), "первый выпуск") {
+		t.Fatal(view(m))
+	}
+	apply := func(cmd tea.Cmd) {
+		t.Helper()
+		if cmd == nil {
+			t.Fatal(view(m))
+		}
+		m.Update(cmd())
+	}
+	apply(press(m, "enter", "enter", "r", "tab", "1.2", "ctrl+g", "ctrl+s"))
+	if !strings.Contains(view(m), sha) || m.modal.kind != "confirm" {
+		t.Fatal(view(m))
+	}
+	git("commit", "--allow-empty", "-m", "новая вершина")
+	apply(press(m, "tab", "enter"))
+	q := a.Load().Find("p")
+	if len(q.Events) != 1 || q.Events[0].SHA != sha {
+		t.Fatal(q.Events)
+	}
+}

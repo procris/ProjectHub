@@ -1,0 +1,416 @@
+package tui
+
+import (
+	"charm.land/bubbles/v2/textarea"
+	tea "charm.land/bubbletea/v2"
+	. "example.com/projecthub/internal/domain"
+	"github.com/charmbracelet/x/ansi"
+	"slices"
+	"strings"
+	"time"
+)
+
+type field struct {
+	label, initial, baseline string
+	input                    textarea.Model
+	multi                    bool
+}
+type dialog struct {
+	kind, title, hint, err string
+	idx, scroll            int
+	fields                 []field
+	lines                  []string
+	prev                   *dialog
+	wait                   bool
+	original               position
+	actions                map[string]func() tea.Cmd
+	choose                 func(int) tea.Cmd
+	describe               func(int) string
+	save                   func([]string) tea.Cmd
+}
+
+func (d *dialog) focus(i int) {
+	for j := range d.fields {
+		d.fields[j].input.Blur()
+		if i == j {
+			d.fields[j].input.Focus()
+		}
+	}
+	d.idx = i
+}
+func (d *dialog) values() []string {
+	var a []string
+	for _, p := range d.fields {
+		s := p.input.Value()
+		if p.baseline == s {
+			s = p.initial
+		}
+		a = append(a, s)
+	}
+	return a
+}
+func (d *dialog) dirty() bool {
+	for i, s := range d.values() {
+		if s != d.fields[i].initial {
+			return true
+		}
+	}
+	return false
+}
+func (m *Model) form(title string, labels, values []string, save func([]string) tea.Cmd) {
+	d := &dialog{kind: "form", title: title, save: save, actions: map[string]func() tea.Cmd{}}
+	for i, label := range labels {
+		multi := strings.HasPrefix(label, "*")
+		t := textarea.New()
+		t.Prompt = ""
+		t.SetVirtualCursor(false)
+		t.EndOfBufferCharacter = ' '
+		t.ShowLineNumbers = false
+		t.CharLimit = 0
+		t.MaxHeight = 0
+		t.SetWidth(62)
+		t.SetHeight(1)
+		if multi {
+			t.SetHeight(4)
+		}
+		t.SetValue(strings.ReplaceAll(values[i], "\r\n", "\n"))
+		d.fields = append(d.fields, field{strings.TrimPrefix(label, "*"), values[i], t.Value(), t, multi})
+	}
+	d.focus(0)
+	m.modal = d
+}
+func (m *Model) search() {
+	m.form("Поиск", []string{"Поиск"}, []string{m.query}, nil)
+	m.modal.kind = "search"
+	m.modal.original = m.position
+}
+func (m *Model) details(title string, lines ...string) {
+	m.modal = &dialog{kind: "details", title: title, lines: lines}
+}
+func (m *Model) menu(title string, lines []string, fn func(int) tea.Cmd) {
+	if len(lines) == 0 {
+		m.details(title, "Нет записей")
+		return
+	}
+	m.modal = &dialog{kind: "menu", title: title, lines: lines, choose: fn, actions: map[string]func() tea.Cmd{}}
+}
+func (m *Model) confirm(title, text string, yes func() tea.Cmd) {
+	old := m.modal
+	d := &dialog{kind: "confirm", title: title, lines: []string{text}, prev: old}
+	d.choose = func(i int) tea.Cmd {
+		if i == 0 {
+			m.modal = old
+			return nil
+		}
+		return yes()
+	}
+	m.modal = d
+}
+func (m *Model) async(work func() error, after func() tea.Cmd) tea.Cmd {
+	m.modal.wait = true
+	return func() tea.Msg { return result{work(), after} }
+}
+func (m *Model) write(work func() error) tea.Cmd {
+	return m.async(work, func() tea.Cmd {
+		m.modal = nil
+		m.deferred = nil
+		return tea.Batch(m.notify("Сохранено"), m.scan())
+	})
+}
+func (m *Model) dialogKey(k string, msg tea.Msg) tea.Cmd {
+	d := m.modal
+	if d.wait {
+		return nil
+	}
+	if k == "esc" {
+		if d.kind == "init" {
+			return tea.Quit
+		}
+		if d.kind == "search" {
+			m.position = d.original
+		} else if d.kind == "form" && d.dirty() {
+			m.confirm("Закрыть форму?", "Несохранённые изменения будут потеряны", func() tea.Cmd { m.modal = nil; return nil })
+			return nil
+		}
+		m.modal = d.prev
+		return nil
+	}
+	if act := d.actions[k]; act != nil {
+		return act()
+	}
+	if d.kind == "search" && k == "enter" {
+		m.modal = nil
+		return nil
+	}
+	if d.kind == "form" || d.kind == "search" {
+		n := len(d.fields)
+		if d.kind == "form" {
+			if k == "ctrl+s" || k == "enter" && d.idx == n {
+				d.err = ""
+				return d.save(d.values())
+			}
+			if k == "enter" && d.idx == n+1 {
+				return m.dialogKey("esc", nil)
+			}
+			if k == "tab" || k == "shift+tab" || k == "enter" && d.idx < n && !d.fields[d.idx].multi {
+				step := 1
+				if k == "shift+tab" {
+					step = -1
+				}
+				d.focus((d.idx + step + n + 2) % (n + 2))
+				return nil
+			}
+		}
+		if d.idx < n && msg != nil {
+			fld := &d.fields[d.idx]
+			if paste, ok := msg.(tea.PasteMsg); ok {
+				txt := paste.Content
+				if !fld.multi {
+					txt = Safe(txt)
+				}
+				fld.input.InsertString(txt)
+			} else if key, ok := msg.(tea.KeyPressMsg); ok && key.Text != "" {
+				fld.input.InsertString(Safe(key.Text))
+			} else if k != "ctrl+v" && k != "tab" && k != "shift+tab" {
+				fld.input, _ = fld.input.Update(msg)
+			}
+			if d.kind == "search" {
+				m.query = fld.input.Value()
+				m.row = 0
+				m.top = 0
+			}
+		}
+		return nil
+	}
+	if d.kind == "confirm" || d.kind == "init" {
+		switch k {
+		case "tab", "shift+tab", "left", "right":
+			d.idx = 1 - d.idx
+		case "enter":
+			if d.kind == "init" && d.idx == 0 {
+				return tea.Quit
+			}
+			return d.choose(d.idx)
+		case "up":
+			d.scroll = max(0, d.scroll-1)
+		case "down":
+			d.scroll++
+		}
+		return nil
+	}
+	if k == "enter" && d.choose != nil {
+		return d.choose(d.idx)
+	}
+	idx := &d.idx
+	limit := len(d.lines) - 1
+	if d.kind == "details" {
+		idx = &d.scroll
+		limit = 1000000
+	}
+	switch k {
+	case "up", "shift+tab":
+		*idx = max(0, *idx-1)
+	case "down", "tab":
+		*idx = min(limit, *idx+1)
+	case "home":
+		*idx = 0
+	case "end":
+		*idx = limit
+	case "pgdown":
+		*idx = min(limit, *idx+8)
+	case "pgup":
+		*idx = max(0, *idx-8)
+	}
+	return nil
+}
+func wrapped(lines []string, w int) []string {
+	var out []string
+	for _, s := range lines {
+		for _, part := range strings.Split(s, "\n") {
+			out = append(out, strings.Split(ansi.Hardwrap(Safe(part), w, true), "\n")...)
+		}
+	}
+	return out
+}
+func (v *canvas) drawDialog() {
+	d := v.modal
+	w := min(72, v.w)
+	n := w - 4
+	var body, footer []string
+	focus, active := -1, -1
+	var fields []int
+	if d.hint != "" {
+		footer = append(footer, ansi.Truncate(Safe(d.hint), n, "…"))
+	}
+	switch d.kind {
+	case "form":
+		for i, p := range d.fields {
+			if i == d.idx {
+				focus = len(body)
+				body = append(body, "▶ "+p.label)
+				for _, s := range strings.Split(ansi.Strip(p.input.View()), "\n") {
+					body = append(body, "  "+s)
+				}
+			} else {
+				body = append(body, "  "+p.label+": "+Safe(p.input.Value()))
+			}
+			for len(fields) < len(body) {
+				fields = append(fields, i)
+			}
+		}
+		action := "Сохранить"
+		if strings.HasPrefix(d.title, "Выпуск ·") {
+			action = "Проверить"
+		}
+		footer = append(footer, mark(d.idx == len(d.fields))+"[Ctrl+S] "+action+"   "+mark(d.idx == len(d.fields)+1)+"[Esc] Отмена   Tab / Shift+Tab")
+	case "confirm", "init":
+		body = wrapped(d.lines, n)
+		footer = append(footer, mark(d.idx == 0)+"Вернуться      "+mark(d.idx == 1)+"Подтвердить    Tab · Enter · Esc")
+	case "menu":
+		for i, s := range d.lines {
+			body = append(body, mark(i == d.idx)+s)
+		}
+		focus = d.idx
+		if d.describe != nil {
+			a := wrapped([]string{d.describe(d.idx)}, n)
+			footer = append(footer, a[:min(len(a), 8)]...)
+		}
+		footer = append(footer, "↑↓ Выбор · Enter Открыть · Esc Назад")
+	default:
+		body = wrapped(d.lines, n)
+		footer = append(footer, "↑↓ Прокрутка · Esc Назад")
+	}
+	if d.err != "" {
+		footer = append(footer, "× "+d.err)
+	}
+	if d.wait {
+		footer = append(footer, "Выполняется…")
+	}
+	size := max(1, v.H-10-len(footer))
+	if focus >= 0 {
+		d.scroll = max(0, min(focus, max(d.scroll, focus-size+5)))
+	}
+	d.scroll = max(0, min(d.scroll, len(body)-size))
+	lines := append([]string{}, body[d.scroll:min(len(body), d.scroll+size)]...)
+	if focus >= d.scroll {
+		active = focus - d.scroll
+	}
+	lines = append(lines, dash(n))
+	lines = append(lines, footer...)
+	x, y := (v.w-w)/2, 4+max(0, (v.H-8-len(lines)-2)/2)
+	for j := y; j <= y+len(lines)+1; j++ {
+		v.put(j, x-2, spaces(w+4))
+		v.styles[j-1] = nil
+		v.paint(j, x, w, text, background, false)
+	}
+	v.frame(x, y, w, d.title, lines, accent)
+	if d.hint != "" {
+		for _, label := range strings.Split(d.hint, " · ") {
+			hot, _, ok := strings.Cut(label, " ")
+			if k := strings.ToLower(hot); ok && d.actions[k] != nil {
+				v.action(y+len(lines)-len(footer)+1, label, k)
+			}
+		}
+	}
+	if active >= 0 && active < size {
+		v.paint(y+1+active, x+2, n, accent, selection, true)
+		if d.kind == "form" && d.idx < len(d.fields) {
+			v.cursor = d.fields[d.idx].input.Cursor()
+			if v.cursor != nil {
+				v.cursor.X += x + 6
+				v.cursor.Y += y + 1 + active
+				v.cursor.Color = nil
+			}
+		}
+	}
+	for j := 0; j < min(len(body)-d.scroll, size); j++ {
+		i := d.scroll + j
+		if d.kind == "form" {
+			v.click(x, y+j+1, w, 1, "field", fields[i], 0)
+		} else if d.kind == "menu" {
+			v.click(x, y+j+1, w, 1, "option", i, 0)
+		}
+	}
+	if d.kind == "confirm" || d.kind == "init" {
+		v.click(x, y+len(lines), 16, 1, "back", 0, 0)
+		v.click(x+16, y+len(lines), 18, 1, "forward", 1, 0)
+	}
+	if d.kind == "form" {
+		j := y + len(lines)
+		if d.err != "" {
+			j--
+		}
+		v.click(x, j, 22, 1, "ctrl+s", 0, 0)
+		v.click(x+22, j, 19, 1, "esc", 0, 0)
+	}
+	// Only the modal layer consumes pointer events.
+	v.put(v.H-1, 0, fit(map[string]string{"form": "Tab Поля   Ctrl+S Проверить / сохранить   Esc Отмена", "menu": "↑↓ Выбор   Enter Открыть   Esc Назад", "details": "↑↓ Прокрутка   Esc Назад", "init": "Tab Выбор   Enter Принять   Esc Выход", "confirm": "Tab Выбор   Enter Принять   Esc Назад"}[d.kind], v.w))
+	v.styles[v.H-2] = nil
+	for _, s := range strings.Split(v.lines[v.H-2], "   ") {
+		key, _, _ := strings.Cut(s, " ")
+		switch key {
+		case "Esc", "Tab", "Ctrl+S":
+			v.action(v.H-1, s, strings.ToLower(key))
+		case "Enter":
+			if d.kind == "menu" {
+				v.action(v.H-1, s, "enter")
+			}
+		}
+	}
+}
+func (m *Model) filterDialog(tasks bool) {
+	keys := []string{"", "warnings", "idea", "research", "active", "maintenance", "paused", "archived"}
+	current := m.filter
+	if tasks {
+		keys = []string{"", "all", "idea", "todo", "doing", "review", "done", "archived"}
+		current = m.taskFilter
+	}
+	var lines []string
+	for _, k := range keys {
+		lines = append(lines, labels[k])
+	}
+	if tasks {
+		lines[0] = "Открытые"
+	}
+	m.menu("Фильтр", lines, func(i int) tea.Cmd {
+		m.remember()
+		if tasks {
+			m.taskFilter = keys[i]
+		} else {
+			m.filter = keys[i]
+		}
+		m.modal = nil
+		m.restore()
+		return nil
+	})
+	m.modal.idx = max(0, slices.Index(keys, current))
+}
+func (m *Model) attention() {
+	a := reasons(m.C)
+	var lines []string
+	for _, r := range a {
+		lines = append(lines, m.C.Find(r.Project).Title+" · "+r.Short)
+	}
+	m.menu("[!] Внимание", lines, func(i int) tea.Cmd { m.modal = nil; m.jump(a[i]); return nil })
+	m.modal.describe = func(i int) string {
+		r := a[i]
+		return f("%s\n%s · Проверено %s\n%v", r.Message, r.Action, m.C.Checked.In(m.now.Location()).Format(time.RFC3339), r.Facts)
+	}
+}
+func (m *Model) objects(p *Project, b int) {
+	var lines, ids []string
+	title := "Материалы"
+	if b == 1 {
+		title = "Репозитории"
+		for _, r := range p.Active() {
+			lines = append(lines, r.Title+" · "+r.ID+" · "+state(r))
+			ids = append(ids, r.ID)
+		}
+	} else {
+		for _, d := range p.Docs() {
+			lines = append(lines, d.Title+" · "+d.ID+" · "+d.Type+" "+d.Problem)
+			ids = append(ids, d.ID)
+		}
+	}
+	m.menu(title, lines, func(i int) tea.Cmd { m.object(p, b, ids[i], false); return nil })
+}
