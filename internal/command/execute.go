@@ -3,8 +3,8 @@ package command
 import (
 	"context"
 	"errors"
-	"example.com/projecthub/internal/lease"
-	"example.com/projecthub/internal/platform"
+	"github.com/procris/ProjectHub/internal/lease"
+	"github.com/procris/ProjectHub/internal/platform"
 	"slices"
 	"strings"
 )
@@ -98,6 +98,11 @@ func (s *Service) Execute(ctx context.Context, p Plan, a Approve, progress func(
 }
 func (s *Service) Resume(ctx context.Context, id, message string, a Approve, progress func(Progress)) Result {
 	r, err := s.Show(id)
+	if r.Plan.Request.Release != nil {
+		r.State = "blocked"
+		r.Code = "RECONCILE_CAMPAIGN"
+		return r
+	}
 	if err != nil {
 		return Result{State: "blocked", Code: "INVALID_JOURNAL"}
 	}
@@ -150,6 +155,9 @@ func (x *execution) resolve(t Participant) (Participant, error) {
 		path = repo.Path
 	}
 	root, err := platform.Resolve(path, c.Machine.Roots)
+	if b := p.Request.Release; b != nil && err == nil {
+		root, err = x.boundRoot(x.ctx, *b, pr, root)
+	}
 	if err != nil || root != t.Root {
 		return t, errors.New("ROOT_DRIFT")
 	}
@@ -254,6 +262,9 @@ func (x *execution) run() Result {
 		now, err := x.Plan(x.ctx, p.Request)
 		if err != nil || now.Fingerprint != p.Fingerprint || p.seal() != p.Fingerprint {
 			return block("COMMAND_DRIFT")
+		}
+		if b := now.Request.Release; b != nil && x.Correlated(now.Project, b.Attempt) != "" {
+			return block("RECONCILE_CAMPAIGN")
 		}
 		r, err := x.start(now)
 		if err != nil {

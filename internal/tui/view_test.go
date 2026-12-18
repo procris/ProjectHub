@@ -2,8 +2,8 @@ package tui
 
 import (
 	tea "charm.land/bubbletea/v2"
-	"example.com/projecthub/internal/i18n"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/procris/ProjectHub/internal/i18n"
 	"os"
 	"path/filepath"
 	"strings"

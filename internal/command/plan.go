@@ -3,10 +3,10 @@ package command
 import (
 	"context"
 	"errors"
-	. "example.com/projecthub/internal/domain"
-	"example.com/projecthub/internal/i18n"
-	"example.com/projecthub/internal/platform"
 	"fmt"
+	. "github.com/procris/ProjectHub/internal/domain"
+	"github.com/procris/ProjectHub/internal/i18n"
+	"github.com/procris/ProjectHub/internal/platform"
 	"maps"
 	"os"
 	"path/filepath"
@@ -20,6 +20,7 @@ type TaskRef struct {
 	ID    string `json:"id"`
 }
 type Request struct {
+	Release  *ReleaseBinding   `json:"release,omitempty"`
 	Project  string            `json:"project_id"`
 	Name     string            `json:"command"`
 	Repos    []string          `json:"repositories,omitempty"`
@@ -141,6 +142,14 @@ func (s *Service) Plan(ctx context.Context, q Request) (Plan, error) {
 		p.MessageHash = digest([]byte(q.Message))
 	}
 	d := e.Def
+	if q.Release != nil {
+		b := *q.Release
+		q.Release = &b
+		p.Request.Release = &b
+		if d.Executor != "process" || d.Cwd != "repo" || !slices.Equal(q.Repos, []string{b.Repo}) || b.Project != q.Project || b.Method != e.Key {
+			return p, errors.New("INVALID_RELEASE_BINDING")
+		}
+	}
 	if d.Executor == "process" {
 		p.Steps = append(p.Steps, "process")
 	} else {
@@ -204,6 +213,9 @@ func (s *Service) Plan(ctx context.Context, q Request) (Plan, error) {
 			return p, errors.New("INVALID_TARGET")
 		}
 		root, err := platform.Resolve(r.Path, c.Machine.Roots)
+		if err == nil && q.Release != nil {
+			root, err = s.boundRoot(ctx, *q.Release, project, root)
+		}
 		if err != nil || !directory(root) || Safe(root) != root {
 			p.Blockers = append(p.Blockers, id+":INVALID_ROOT")
 			continue

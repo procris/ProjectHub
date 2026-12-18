@@ -1,4 +1,4 @@
-# ProjectHub 0.3.0
+# ProjectHub 0.4.0
 
 ProjectHub is a local catalog of projects, resources, tasks and actual releases. The TUI and CLI use the same Markdown files and default to English. Use a terminal at least 80×24, or 120×36 for a three-column grid. Building requires the Go version in `go.mod`. Repository checks require Git on PATH. The application builds without CGO.
 
@@ -80,7 +80,13 @@ See the [command guide](docs/commands.md) for Markdown definitions, per-reposito
 
 When linking a repository, specify a local branch such as `refs/heads/main`, tracking (`yes` or `no`), a target (usually `production`) and a criterion (`deploy`, `package` or `tag`). Enter `never` if nothing has shipped. A blank field without records means unknown. For an existing release enter the known SHA and time via 2 → R. Use the actual version and release time. **Confirmation does not deploy anything.**
 
-Comparison includes all tracked files, including documentation. Working tree changes appear separately. ProjectHub checks the tracked local branch even when HEAD points elsewhere. A revert that restores the released tree produces `equivalent`. Partial release detection groups repositories by target; it cannot infer which components were intended to ship together. Passive inspection never runs fetch, checkout, commit or push. Only explicitly approved workflows can commit or push through the built-in Git actions. Without Git, cards and tasks remain available and linked repositories report diagnostics. Checks skip repositories with local `clean`/`process` filters for safety. Submodule contents are not scanned separately.
+By default comparison includes all tracked files. Working tree changes appear separately. ProjectHub checks the tracked local branch even when HEAD points elsewhere. A revert that restores the relevant tree produces `equivalent`. “Mixed release state” groups repositories by target; only an approved plan establishes joint delivery. Passive inspection never runs fetch, checkout, commit or push. Without Git, cards and tasks remain available and linked repositories report diagnostics. Checks skip repositories with local `clean`/`process` filters for safety. Submodule contents are not scanned separately.
+
+## Release coordination
+
+See [Release plans and recovery](docs/releases.md) for a two-repository walkthrough, evidence formats, migration, worktree safety and Linux background workers. Manual recording remains available without a plan. The module is now `github.com/procris/ProjectHub`; the binary is still `phub`. Existing Markdown and schema-1 command journals need no conversion.
+
+On **2**, use **U** Status, **P** Plans, **J** Jobs, **E** Target and **N** New plan. In Plans or Jobs, **Enter** opens details and **A** opens actions. **C** opens the selected item's command. **R**, **H** and history **V** retain their release functions. **S → Notifications** configures optional desktop alerts. `phub check --notify` shares their local deduplication history. Desktop delivery defaults to off.
 
 ## CLI
 
@@ -97,7 +103,7 @@ phub release record --project PROJECT_ID --repo REPO_ID --target TARGET --versio
 phub release void --project PROJECT_ID --id RELEASE_ID --reason TEXT --confirm
 ```
 
-`record` also accepts `--evidence https://…`. An abbreviated SHA must resolve to one commit and is stored in full. Times use RFC 3339. Comparison selects the latest `released_at` for each repository, target and criterion. Repeating a record is safe. Different SHAs at the same time produce a diagnostic. Both `record` and `void` require `--confirm`.
+`record` also accepts `--evidence https://…`, `--artifact`, `--criterion` and `--component`. An abbreviated SHA must resolve to one commit and is stored in full. Times use RFC 3339. Comparison selects the latest `released_at` for each project, repository, component, target and criterion. Repeating a record is safe. Different SHAs or artifacts at the same time produce a diagnostic. Both `record` and `void` require `--confirm`.
 
 `check` exits with 0 for no issues, 1 for attention required (including missing release baselines), 2 for errors or an incomplete snapshot. JSON on stdout includes `schema`, `checked_at`, `projects`, `diagnostics`. Errors go to stderr. Other commands return 0 on success.
 

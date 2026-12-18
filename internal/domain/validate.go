@@ -2,8 +2,8 @@ package domain
 
 import (
 	"errors"
-	"example.com/projecthub/internal/i18n"
 	"fmt"
+	"github.com/procris/ProjectHub/internal/i18n"
 	"net/url"
 	"path/filepath"
 	"regexp"
@@ -50,6 +50,18 @@ func Validate(d Doc, value any) error {
 	}
 	bad := errors.New(i18n.T("Check required fields for ") + d.Kind)
 	switch v := value.(type) {
+	case *Campaign:
+		if d.Kind != "release_plan" || !ID(v.Project) {
+			return bad
+		}
+	case *Observation:
+		if d.Kind != "release_observation" || !ID(v.Project) {
+			return bad
+		}
+	case *Job:
+		if d.Kind != "release_job" || !ID(v.Project) {
+			return bad
+		}
 	case *AgentRun:
 		if d.Kind != "run" || !ID(v.Project) || !ID(v.Task) || !ID(v.Repo) || v.Tool != "opencode" || !one(v.Mode, "run interactive") || !one(v.Status, "unverified success cancelled interrupted failed launch_failed") || v.Start.IsZero() || v.End.IsZero() != (v.Status == "unverified") {
 			return bad
@@ -68,6 +80,10 @@ func Validate(d Doc, value any) error {
 			return bad
 		}
 	case *Settings:
+		n := v.Notifications
+		if n.QuietStart < 0 || n.QuietStart > 23 || n.QuietEnd < 0 || n.QuietEnd > 23 || n.RepeatHours < 0 || n.RepeatHours > 8760 {
+			return bad
+		}
 		if d.Kind != "settings" || d.ID != "app" || !i18n.ValidCode(v.Language) || !one(v.Theme, "dark light mono") || !one(v.View, "grid list") || v.RefreshSeconds != 0 && (v.RefreshSeconds < 5 || v.RefreshSeconds > 86400) {
 			return errors.New(i18n.T("Invalid settings"))
 		}
@@ -90,6 +106,9 @@ func Validate(d Doc, value any) error {
 		}
 		seen := map[string]bool{}
 		for _, r := range v.Repos {
+			if !validComponents(r) {
+				return fmt.Errorf("INVALID_COMPONENT: %s", r.ID)
+			}
 			if !ID(r.ID) || seen[r.ID] || strings.TrimSpace(r.Title) == "" || !pathOK(r.Path) || !Ref(r.Ref) || r.Release.Enabled && !policy(r.Release.Target, r.Release.Criterion) || r.Release.Initial != "" && r.Release.Initial != "never" {
 				return fmt.Errorf(i18n.T("Check ID, path, branch and release tracking: %s"), r.ID)
 			}
@@ -134,6 +153,14 @@ func Validate(d Doc, value any) error {
 			}
 		}
 	case *Event:
+		if v.Component != "" && !ID(v.Component) {
+			return bad
+		}
+		if v.Source == "verified" && ID(v.Report) && ID(v.Campaign) && ID(v.Item) && ID(v.Attempt) && HTTP(v.Evidence) {
+			copy := *v
+			copy.Source = "manual"
+			return Validate(d, &copy)
+		}
 		if !ID(v.Project) || v.Recorded.IsZero() {
 			return bad
 		}

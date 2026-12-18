@@ -4,27 +4,34 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"example.com/projecthub/internal/application"
-	. "example.com/projecthub/internal/domain"
-	"example.com/projecthub/internal/gitcli"
-	"example.com/projecthub/internal/i18n"
-	"example.com/projecthub/internal/storage/markdown"
 	"flag"
 	"fmt"
+	"github.com/procris/ProjectHub/internal/application"
+	. "github.com/procris/ProjectHub/internal/domain"
+	"github.com/procris/ProjectHub/internal/gitcli"
+	"github.com/procris/ProjectHub/internal/i18n"
+	"github.com/procris/ProjectHub/internal/storage/markdown"
 	"io"
 	"strings"
 	"time"
 )
 
 func help() string {
-	return "ProjectHub v0.3.0 · phub [--home DIR] [" + i18n.T("command") + "]\n" +
+	return "ProjectHub v0.4.0 · phub [--home DIR] [" + i18n.T("command") + "]\n" +
 		i18n.T("No command: interactive workspace. PHUB_HOME or ~/.projecthub.") +
 		"\ninit   " + i18n.T("Create workspace") + "\ndoctor " + i18n.T("Diagnostics") + `
 idea [--project ID] TITLE
 command list|history --project ID [--json]
 command plan|run NAME --project ID [--repo ID] [--task ID] [--dry-run] [--message TEXT] [--json]
 command show|resume RUN_ID [--json]
-check [--project ID] [--json]
+check [--project ID] [--json] [--notify]
+release status|plan --project ID --target TARGET [--item REPO/COMPONENT] [--save --fingerprint HASH] [--json]
+release show|resume|cancel --campaign ID [--reason TEXT]
+release start --campaign ID --item ID [--background]
+release report --campaign ID --item ID --attempt ID --source SOURCE --event-id ID --result RESULT --occurred-at RFC3339 [--sha SHA --version VERSION --evidence URL]
+release verify|confirm --campaign ID --report ID [--verifier COMMAND] [--released-at RFC3339]
+release rollback --project ID --release ID --sha SHA --version VERSION --released-at RFC3339 --reason TEXT
+job list|show|cancel|cleanup [--project ID] [--job ID] [--json]
 release history --project ID [--repo ID] [--json]
 release record --project ID --repo ID --target TARGET --version VERSION --sha SHA --released-at RFC3339 [--evidence URL] [--comment TEXT] --confirm
 release void --project ID --id RELEASE_ID --reason TEXT --confirm
@@ -65,6 +72,15 @@ func RunInput(ctx context.Context, args []string, in io.Reader, terminal bool, o
 		return 0
 	}
 	cmd, args := args[0], args[1:]
+	if cmd == "_worker" {
+		if a.Jobs.Worker(ctx, in) != nil {
+			return 1
+		}
+		return 0
+	}
+	if len(args) > 0 && (cmd == "job" || cmd == "release" && args[0] != "record" && args[0] != "history" && args[0] != "void") {
+		return coordinate(ctx, a, cmd+" "+args[0], args[1:], in, terminal, out, stderr)
+	}
 	if cmd == "command" {
 		return commands(ctx, a, args, in, terminal, out, stderr)
 	}
@@ -76,7 +92,14 @@ func RunInput(ctx context.Context, args []string, in io.Reader, terminal bool, o
 	fs.SetOutput(io.Discard)
 	var project, repo, date, comment string
 	var machine, confirm bool
+	var notify bool
+	if cmd == "check" {
+		fs.BoolVar(&notify, "notify", false, "")
+	}
 	ev := Event{}
+	if cmd == "release history" || cmd == "release record" || cmd == "release void" {
+		fs.StringVar(&ev.Component, "component", "", "")
+	}
 	switch cmd {
 	case "idea":
 		fs.StringVar(&project, "project", "", "")
@@ -86,6 +109,8 @@ func RunInput(ctx context.Context, args []string, in io.Reader, terminal bool, o
 			fs.StringVar(&repo, "repo", "", "")
 		}
 	case "release record":
+		fs.StringVar(&ev.Criterion, "criterion", "", "")
+		fs.StringVar(&ev.Artifact, "artifact", "", "")
 		ev.Doc = markdown.Fresh("release")
 		for k, v := range map[string]*string{"repo": &ev.Repo, "target": &ev.Target, "version": &ev.Version, "sha": &ev.SHA, "released-at": &date, "comment": &comment, "evidence": &ev.Evidence} {
 			fs.StringVar(v, k, "", "")
@@ -133,6 +158,11 @@ func RunInput(ctx context.Context, args []string, in io.Reader, terminal bool, o
 	}
 	if cmd == "doctor" || cmd == "check" {
 		c := a.Scan(ctx, project)
+		if notify {
+			if err := a.Notify(ctx, c, time.Now()); err != nil {
+				c.Diagnostics = append(c.Diagnostics, err.Error())
+			}
+		}
 		code := 0
 		if cmd == "doctor" {
 			git, err := gitcli.Version(ctx)
@@ -156,7 +186,13 @@ func RunInput(ctx context.Context, args []string, in io.Reader, terminal bool, o
 			for _, r := range p.Active() {
 				repos = append(repos, map[string]any{"id": r.ID, "state": r.State, "ref": r.Ref, "tip": r.Tip, "head": r.Head, "branch": r.Branch, "staged": r.Staged, "unstaged": r.Unstaged, "untracked": r.Untracked, "files": r.Files, "commits": r.Count})
 			}
-			projects = append(projects, map[string]any{"id": p.ID, "title": p.Title, "reasons": p.Reasons, "repositories": repos})
+			var streams []any
+			for _, r := range p.Streams {
+				if r.Release.Enabled {
+					streams = append(streams, map[string]any{"stream": r.Stream(p.ID), "state": r.State, "tip": r.Tip, "released_sha": r.Last.SHA, "commits": r.Count, "files": r.Files})
+				}
+			}
+			projects = append(projects, map[string]any{"id": p.ID, "title": p.Title, "reasons": p.Reasons, "repositories": repos, "streams": streams, "campaigns": p.Campaigns})
 			if !machine {
 				for _, r := range p.Reasons {
 					fmt.Fprintln(out, p.ID, r.Code, Safe(r.Message), "·", r.Action)
@@ -192,6 +228,21 @@ func RunInput(ctx context.Context, args []string, in io.Reader, terminal bool, o
 			return fail(i18n.T("Repository not found"))
 		}
 		events := application.History(p, repo)
+		if ev.Component != "" {
+			ids := map[string]bool{}
+			for _, event := range events {
+				if event.Kind == "release" && DefaultComponent(event.Component) == ev.Component {
+					ids[event.ID] = true
+				}
+			}
+			var filtered []Event
+			for _, event := range events {
+				if ids[event.ID] || ids[event.ReleaseID] {
+					filtered = append(filtered, event)
+				}
+			}
+			events = filtered
+		}
 		if machine {
 			if e = json.NewEncoder(out).Encode(events); e != nil {
 				return fail(e)
@@ -208,6 +259,17 @@ func RunInput(ctx context.Context, args []string, in io.Reader, terminal bool, o
 	}
 	if !confirm {
 		return fail(i18n.T("Recording requires --confirm. This does not deploy anything."))
+	}
+	if ev.Kind == "release_void" && ev.Component != "" {
+		found := false
+		for _, f := range p.Events {
+			if f.ID == ev.ReleaseID && DefaultComponent(f.Component) == ev.Component {
+				found = true
+			}
+		}
+		if !found {
+			return fail("STREAM_MISMATCH")
+		}
 	}
 	if ev.Kind == "release" {
 		ev.Body = comment

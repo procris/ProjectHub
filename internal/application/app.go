@@ -3,13 +3,13 @@ package application
 import (
 	"context"
 	"errors"
-	"example.com/projecthub/internal/command"
-	. "example.com/projecthub/internal/domain"
-	"example.com/projecthub/internal/gitcli"
-	"example.com/projecthub/internal/i18n"
-	"example.com/projecthub/internal/platform"
-	"example.com/projecthub/internal/storage/markdown"
 	"fmt"
+	"github.com/procris/ProjectHub/internal/command"
+	. "github.com/procris/ProjectHub/internal/domain"
+	"github.com/procris/ProjectHub/internal/gitcli"
+	"github.com/procris/ProjectHub/internal/i18n"
+	"github.com/procris/ProjectHub/internal/platform"
+	"github.com/procris/ProjectHub/internal/storage/markdown"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -20,6 +20,9 @@ import (
 )
 
 type App struct {
+	Desktop  func(context.Context, string) error
+	Jobs     *Supervisor
+	Delivery *Coordinator
 	Commands *command.Service
 	markdown.Store
 	Config         Settings
@@ -74,7 +77,9 @@ func New(home string) (App, error) {
 		return App{}, errors.New(i18n.T("Invalid PHUB_MACHINE"))
 	}
 	store := markdown.Store{Home: home, Machine: machine}
-	return App{Store: store, Commands: command.New(store), Config: DefaultSettings()}, nil
+	commands := command.New(store)
+	delivery := &Coordinator{Store: store, Commands: commands, Now: commands.Now}
+	return App{Store: store, Commands: commands, Delivery: delivery, Jobs: &Supervisor{Coordinator: delivery}, Config: DefaultSettings()}, nil
 }
 func (a App) Scan(ctx context.Context, only string) Catalog {
 	err := a.Recover()
@@ -95,6 +100,7 @@ func (a App) Scan(ctx context.Context, only string) Catalog {
 		}
 	}
 	var wg sync.WaitGroup
+	sets := map[*Repo]*[]Repo{}
 	for _, p := range c.Projects {
 		seen := map[string]bool{}
 		for i := range p.Repos {
@@ -113,8 +119,9 @@ func (a App) Scan(ctx context.Context, only string) Catalog {
 				continue
 			}
 			seen[dir] = true
-			last, conflict := p.Latest(*r)
-			wg.Go(func() { r.Scan = gitcli.Inspect(ctx, *r, last, conflict || p.Invalid) })
+			var streams []Repo
+			sets[r] = &streams
+			wg.Go(func() { streams = inspectStreams(ctx, p, *r); r.Scan = streams[0].Scan })
 		}
 		for i := range p.Resources {
 			d := &p.Resources[i]
@@ -153,7 +160,18 @@ func (a App) Scan(ctx context.Context, only string) Catalog {
 		}
 	}
 	for _, p := range c.Projects {
-		for _, r := range p.Active() {
+		for i := range p.Repos {
+			r := &p.Repos[i]
+			if r.Inactive {
+				continue
+			}
+			if set := sets[r]; set != nil {
+				p.Streams = append(p.Streams, (*set)...)
+			} else {
+				p.Streams = append(p.Streams, *r)
+			}
+		}
+		for _, r := range p.DeliveryRepos() {
 			if r.Problem != "" {
 				c.Diagnostics = append(c.Diagnostics, p.ID+"/"+r.ID+": "+r.Problem)
 			}
@@ -164,6 +182,9 @@ func (a App) Scan(ctx context.Context, only string) Catalog {
 		p.Explain()
 		p.Reminders(time.Now())
 		p.CommandReasons()
+		if a.Delivery != nil {
+			c.Diagnostics = append(c.Diagnostics, a.Delivery.Join(p)...)
+		}
 	}
 	slices.SortStableFunc(c.Projects, func(x, y *Project) int {
 		if !x.Activity.Equal(y.Activity) {
@@ -179,9 +200,30 @@ func (a App) Scan(ctx context.Context, only string) Catalog {
 }
 func Prepare(ctx context.Context, p *Project, roots map[string]string, ev Event) (Event, Commit, error) {
 	var cm Commit
+	if !cleanValue(ev.Artifact) {
+		return ev, cm, invalid
+	}
 	r := p.Repo(ev.Repo)
-	if r == nil || r.Inactive || !r.Release.Enabled || r.Release.Target != ev.Target {
+	if r == nil || r.Inactive || !r.Release.Enabled {
 		return ev, cm, errors.New(i18n.T("Check the repository and release target"))
+	}
+	var matches []Repo
+	for _, v := range r.Streams() {
+		if v.Release.Target == ev.Target && (ev.Component == "" || v.Component.ID == ev.Component) && (ev.Criterion == "" || ev.Criterion == v.Release.Criterion) {
+			matches = append(matches, v)
+		}
+	}
+	if len(matches) != 1 {
+		return ev, cm, errors.New("AMBIGUOUS_OR_UNKNOWN_STREAM")
+	}
+	if len(r.Components) > 0 {
+		ev.Component = matches[0].Component.ID
+	}
+	if ev.Evidence != "" {
+		ev.Evidence = CleanEvidence(ev.Evidence)
+		if ev.Evidence == "" {
+			return ev, cm, errors.New("INVALID_EVIDENCE")
+		}
 	}
 	dir, e := platform.Resolve(r.Path, roots)
 	if e != nil {
@@ -195,7 +237,7 @@ func Prepare(ctx context.Context, p *Project, roots map[string]string, ev Event)
 	ev.Project = p.ID
 	ev.SHA = cm.SHA
 	ev.Source = "manual"
-	ev.Criterion = r.Release.Criterion
+	ev.Criterion = matches[0].Release.Criterion
 	ev.Released = ev.Released.UTC()
 	ev.Recorded = time.Now().UTC()
 	if ev.Released.After(ev.Recorded) {
@@ -236,5 +278,5 @@ func Describe(e Event) string {
 	if e.Kind == "release_void" {
 		return fmt.Sprintf(i18n.T("%s · voids %s · %s · %s"), e.ID, e.ReleaseID, e.Reason, e.Recorded.Local().Format(time.RFC3339))
 	}
-	return fmt.Sprintf("%s · %s · %s · %s · %s · %s · %s · %s %s", e.ID, e.Repo, e.Target, e.Criterion, e.Version, e.SHA, e.Released.Local().Format(time.RFC3339), e.Evidence, e.Body)
+	return fmt.Sprintf("%s · %s/%s · %s · %s · %s · %s · %s · %s %s", e.ID, e.Repo, DefaultComponent(e.Component), e.Target, e.Criterion, e.Version, e.SHA, e.Released.Local().Format(time.RFC3339), CleanEvidence(e.Evidence), e.Body)
 }

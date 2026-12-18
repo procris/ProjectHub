@@ -2,7 +2,7 @@ package command
 
 import (
 	"errors"
-	. "example.com/projecthub/internal/domain"
+	. "github.com/procris/ProjectHub/internal/domain"
 	"strings"
 )
 

@@ -6,11 +6,12 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"example.com/projecthub/internal/application"
-	"example.com/projecthub/internal/domain"
-	"example.com/projecthub/internal/i18n"
+	"github.com/procris/ProjectHub/internal/application"
+	"github.com/procris/ProjectHub/internal/domain"
+	"github.com/procris/ProjectHub/internal/i18n"
 )
 
 var themeIDs = []string{"dark", "light", "mono"}
@@ -43,10 +44,40 @@ func (m *Model) settings() {
 		i18n.T("Catalog view") + " · " + views[view],
 		i18n.T("Refresh interval") + " · " + refresh,
 		i18n.T("Machine roots"), i18n.T("Diagnostics"),
+		i18n.T("Notifications"),
 	}
 	m.menu(i18n.T("Settings")+" · "+m.app.Machine, items, func(i int) tea.Cmd {
 		parent := m.modal
 		switch i {
+		case 6:
+			n := cfg.Notifications
+			snooze := ""
+			if !n.SnoozeUntil.IsZero() {
+				snooze = n.SnoozeUntil.Format(time.RFC3339)
+			}
+			m.form(i18n.T("Notifications"), []string{i18n.T("Desktop (true/false)"), i18n.T("Mute in-app alerts (true/false)"), i18n.T("Targets, comma separated"), i18n.T("Snooze until RFC3339"), i18n.T("Quiet start hour"), i18n.T("Quiet end hour"), i18n.T("Repeat hours (0 = never)")}, []string{strconv.FormatBool(n.Desktop), strconv.FormatBool(n.MuteInApp), n.Targets, snooze, strconv.Itoa(n.QuietStart), strconv.Itoa(n.QuietEnd), strconv.Itoa(n.RepeatHours)}, func(s []string) tea.Cmd {
+				var err error
+				if n.Desktop, err = strconv.ParseBool(s[0]); err != nil {
+					return m.bad(err)
+				}
+				if n.MuteInApp, err = strconv.ParseBool(s[1]); err != nil {
+					return m.bad(err)
+				}
+				n.Targets = s[2]
+				n.SnoozeUntil = time.Time{}
+				if s[3] != "" {
+					if n.SnoozeUntil, err = time.Parse(time.RFC3339, s[3]); err != nil {
+						return m.bad(err)
+					}
+				}
+				for i, v := range []*int{&n.QuietStart, &n.QuietEnd, &n.RepeatHours} {
+					if *v, err = strconv.Atoi(s[4+i]); err != nil {
+						return m.bad(err)
+					}
+				}
+				cfg.Notifications = n
+				return m.saveSettings(cfg)
+			})
 		case 0:
 			m.languages(parent)
 		case 1:

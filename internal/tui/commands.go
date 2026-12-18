@@ -3,9 +3,9 @@ package tui
 import (
 	tea "charm.land/bubbletea/v2"
 	"context"
-	"example.com/projecthub/internal/command"
-	. "example.com/projecthub/internal/domain"
-	"example.com/projecthub/internal/i18n"
+	"github.com/procris/ProjectHub/internal/command"
+	. "github.com/procris/ProjectHub/internal/domain"
+	"github.com/procris/ProjectHub/internal/i18n"
 	"path/filepath"
 	"slices"
 	"strings"

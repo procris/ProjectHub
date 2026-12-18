@@ -3,9 +3,9 @@ package gitcli
 import (
 	"context"
 	"errors"
-	. "example.com/projecthub/internal/domain"
-	"example.com/projecthub/internal/i18n"
 	"fmt"
+	. "github.com/procris/ProjectHub/internal/domain"
+	"github.com/procris/ProjectHub/internal/i18n"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -271,27 +271,15 @@ func (g client) read(r Repo, s *Scan, conflict bool, c *Comparison) error {
 	if e = g.count(s, rev); e != nil {
 		return e
 	}
-	diff := func(flag string) (string, error) {
-		return g.run("diff", "--no-ext-diff", "--no-textconv", flag, "-z", l, tip, "--")
-	}
-	names, e := diff("--name-only")
+	s.Paths, e = Compare(g.ctx, g.dir, l, tip)
 	if e != nil {
 		return e
 	}
-	s.Files = strings.Count(names, "\x00")
+	s.Files = len(s.Paths)
 	c.Ahead = true
-	stats, e := diff("--numstat")
-	if e != nil {
-		return e
-	}
-	for _, line := range strings.Split(stats, "\x00") {
-		fields := strings.SplitN(line, "\t", 3)
-		if len(fields) == 3 {
-			a, _ := strconv.Atoi(fields[0])
-			b, _ := strconv.Atoi(fields[1])
-			s.Plus += a
-			s.Minus += b
-		}
+	for _, path := range s.Paths {
+		s.Plus += path.Plus
+		s.Minus += path.Minus
 	}
 	s.Changes, e = g.log(rev, 5)
 	return e

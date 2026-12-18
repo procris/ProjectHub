@@ -3,8 +3,8 @@ package command
 import (
 	"crypto/sha256"
 	"errors"
-	. "example.com/projecthub/internal/domain"
 	"fmt"
+	. "github.com/procris/ProjectHub/internal/domain"
 	"io"
 	"os"
 	"os/exec"
@@ -83,6 +83,15 @@ func resolve(e Entry, p *Project, t Participant, q Request, home string) (Invoca
 		return v, errors.New("INVALID_EXECUTABLE")
 	}
 	input := map[string]string{"project.id": p.ID, "project.title": p.Title, "version.current": t.Current, "version.next": t.Next}
+	if b := q.Release; b != nil {
+		input["release.campaign_id"] = b.Campaign
+		input["release.item_id"] = b.Item
+		input["release.attempt_id"] = b.Attempt
+		input["release.component_id"] = b.Component
+		input["release.target"] = b.Target
+		input["release.criterion"] = b.Criterion
+		input["release.expected_sha"] = b.SHA
+	}
 	if d.Cwd == "repo" {
 		input["repo.id"] = t.ID
 		input["repo.path"] = t.Root

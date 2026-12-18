@@ -2,8 +2,8 @@ package markdown
 
 import (
 	"errors"
-	. "example.com/projecthub/internal/domain"
-	"example.com/projecthub/internal/i18n"
+	. "github.com/procris/ProjectHub/internal/domain"
+	"github.com/procris/ProjectHub/internal/i18n"
 	"os"
 	"time"
 )

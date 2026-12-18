@@ -3,8 +3,8 @@ package command
 import (
 	"context"
 	"errors"
-	. "example.com/projecthub/internal/domain"
-	"example.com/projecthub/internal/gitcli"
+	. "github.com/procris/ProjectHub/internal/domain"
+	"github.com/procris/ProjectHub/internal/gitcli"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -139,17 +139,12 @@ func snapshot(ctx context.Context, dir string) (Evidence, error) {
 	if e != nil {
 		return g, errors.New("STATUS_UNAVAILABLE")
 	}
-	records := strings.Split(status, "\x00")
-	for i := 0; i < len(records)-1; i++ {
-		line := records[i]
-		if len(line) < 4 {
-			return g, errors.New("INVALID_STATUS")
-		}
-		f := Path{Status: line[:2], Path: line[3:]}
-		if strings.ContainsAny(f.Status, "RC") {
-			i++
-			f.Old = records[i]
-		}
+	records, err := gitcli.WorkingPaths(status)
+	if err != nil {
+		return g, errors.New("INVALID_STATUS")
+	}
+	for _, record := range records {
+		f := Path{Status: record.Kind, Path: record.Path, Old: record.Old}
 		if Safe(f.Path) != f.Path || Safe(f.Old) != f.Old || !filepath.IsLocal(f.Path) || strings.HasSuffix(f.Path, "/") {
 			return g, errors.New("UNSAFE_PATH")
 		}

@@ -3,9 +3,9 @@ package command
 import (
 	"encoding/json"
 	"errors"
-	. "example.com/projecthub/internal/domain"
-	"example.com/projecthub/internal/storage/markdown"
 	"fmt"
+	. "github.com/procris/ProjectHub/internal/domain"
+	"github.com/procris/ProjectHub/internal/storage/markdown"
 	"go.yaml.in/yaml/v3"
 	"io/fs"
 	"os"

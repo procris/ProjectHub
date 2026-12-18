@@ -3,11 +3,11 @@ package application
 import (
 	"context"
 	"errors"
-	. "example.com/projecthub/internal/domain"
-	"example.com/projecthub/internal/gitcli"
-	"example.com/projecthub/internal/i18n"
-	"example.com/projecthub/internal/platform"
-	"example.com/projecthub/internal/storage/markdown"
+	. "github.com/procris/ProjectHub/internal/domain"
+	"github.com/procris/ProjectHub/internal/gitcli"
+	"github.com/procris/ProjectHub/internal/i18n"
+	"github.com/procris/ProjectHub/internal/platform"
+	"github.com/procris/ProjectHub/internal/storage/markdown"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -40,19 +40,36 @@ func (OpenCode) Command(ctx context.Context, dir, mode, prompt string) (*exec.Cm
 
 // BeginRun rechecks the selected workspace snapshot before releasing control.
 func (a App) BeginRun(ctx context.Context, p *Project, d *Draft, agent Agent) (AgentRun, *exec.Cmd, error) {
+	dir, before, err := a.Delivery.validateTask(ctx, p, d)
+	if err != nil {
+		return AgentRun{}, nil, err
+	}
+	r := p.Repo(d.Repo)
+	cmd, err := agent.Command(ctx, dir, d.Mode, d.Text)
+	if err != nil {
+		return AgentRun{}, nil, err
+	}
+	run := AgentRun{Doc: markdown.Fresh("run"), Task: d.Task.ID, Repo: r.ID, Project: p.ID, Tool: "opencode", Mode: d.Mode, Status: "unverified", Start: time.Now().UTC(), Before: before.Head, DirtyBefore: before.Dirty}
+	run.ID = "run-" + run.ID
+	if err = a.Save(&run); err != nil {
+		return AgentRun{}, nil, err
+	}
+	return run, cmd, nil
+}
+func (a *Coordinator) validateTask(ctx context.Context, p *Project, d *Draft) (string, Scan, error) {
 	c := a.Load()
 	fresh := c.Find(p.ID)
 	bad := errors.New(i18n.T("Context changed; refresh and prepare the task again"))
 	if fresh == nil || fresh.Hash != p.Hash || fresh.Task(d.Task.ID) == nil || fresh.Task(d.Task.ID).Hash != d.Task.Hash {
-		return AgentRun{}, nil, bad
+		return "", Scan{}, bad
 	}
 	r := p.Repo(d.Repo)
 	if r == nil || r.Inactive || r.Dir == "" {
-		return AgentRun{}, nil, bad
+		return "", Scan{}, bad
 	}
 	dir, e := platform.Resolve(r.Path, c.Machine.Roots)
 	if e != nil || dir != r.Dir {
-		return AgentRun{}, nil, bad
+		return "", Scan{}, bad
 	}
 	for id, path := range d.Selected {
 		found := false
@@ -64,23 +81,14 @@ func (a App) BeginRun(ctx context.Context, p *Project, d *Draft, agent Agent) (A
 			}
 		}
 		if !found {
-			return AgentRun{}, nil, bad
+			return "", Scan{}, bad
 		}
 	}
 	before := gitcli.Inspect(ctx, *r, r.Last, false)
 	if before.Head == "" || before.Branch != r.Branch {
-		return AgentRun{}, nil, bad
+		return "", Scan{}, bad
 	}
-	cmd, err := agent.Command(ctx, dir, d.Mode, d.Text)
-	if err != nil {
-		return AgentRun{}, nil, err
-	}
-	run := AgentRun{Doc: markdown.Fresh("run"), Task: d.Task.ID, Repo: r.ID, Project: p.ID, Tool: "opencode", Mode: d.Mode, Status: "unverified", Start: time.Now().UTC(), Before: before.Head, DirtyBefore: before.Dirty}
-	run.ID = "run-" + run.ID
-	if err = a.Save(&run); err != nil {
-		return AgentRun{}, nil, err
-	}
-	return run, cmd, nil
+	return dir, before, nil
 }
 func (a App) FinishRun(ctx context.Context, r Repo, run AgentRun, cmd *exec.Cmd, err error, cancelled bool) (AgentRun, error) {
 	run.End = time.Now().UTC()

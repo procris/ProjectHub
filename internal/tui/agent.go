@@ -2,10 +2,10 @@ package tui
 
 import (
 	tea "charm.land/bubbletea/v2"
-	"example.com/projecthub/internal/application"
-	. "example.com/projecthub/internal/domain"
-	"example.com/projecthub/internal/i18n"
 	"github.com/atotto/clipboard"
+	"github.com/procris/ProjectHub/internal/application"
+	. "github.com/procris/ProjectHub/internal/domain"
+	"github.com/procris/ProjectHub/internal/i18n"
 	"os/exec"
 	"slices"
 	"strings"
@@ -31,7 +31,7 @@ func (m *Model) handoff(p *Project, t *Task) {
 	m.agentRow = 0
 }
 func agentHelp() string {
-	return i18n.T("E Edit    G Regenerate    P Preview    C Copy    Esc Back") + "   " + i18n.T("L Launch")
+	return i18n.T("E Edit    G Regenerate    P Preview    C Copy    Esc Back") + "   " + i18n.T("L Launch") + "   " + i18n.T("B Background")
 }
 func modeName(mode string) string {
 	return i18n.T(map[string]string{"copy": "Copy only", "interactive": "Interactive", "run": "Foreground command"}[mode])
@@ -128,6 +128,14 @@ func (m *Model) selectReference(p *Project, id, path string) {
 }
 func (m *Model) agentKey(p *Project, k string) tea.Cmd {
 	d := m.draft
+	if k == "b" && d != nil {
+		j, _, e := m.app.Jobs.ForTask(m.ctx, p, d)
+		if e != nil {
+			return m.notify(e.Error())
+		}
+		m.setupDelivery(j, d.Text)
+		return nil
+	}
 	n := len(p.Docs()) + 5
 	m.agentRow = min(m.agentRow, n-1)
 	switch k {

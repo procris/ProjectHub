@@ -3,9 +3,9 @@ package tui
 import (
 	tea "charm.land/bubbletea/v2"
 	"context"
-	"example.com/projecthub/internal/application"
-	. "example.com/projecthub/internal/domain"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/procris/ProjectHub/internal/application"
+	. "github.com/procris/ProjectHub/internal/domain"
 	"os"
 	"os/exec"
 	"path/filepath"

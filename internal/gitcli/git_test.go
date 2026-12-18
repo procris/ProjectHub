@@ -1,7 +1,7 @@
 package gitcli
 
 import (
-	"example.com/projecthub/internal/domain"
+	"github.com/procris/ProjectHub/internal/domain"
 	"testing"
 )
 

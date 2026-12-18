@@ -1,9 +1,9 @@
 package application
 
 import (
-	. "example.com/projecthub/internal/domain"
-	"example.com/projecthub/internal/i18n"
-	"example.com/projecthub/internal/platform"
+	. "github.com/procris/ProjectHub/internal/domain"
+	"github.com/procris/ProjectHub/internal/i18n"
+	"github.com/procris/ProjectHub/internal/platform"
 	"io/fs"
 	"os"
 	"path/filepath"

@@ -4,12 +4,12 @@ import (
 	tea "charm.land/bubbletea/v2"
 	lip "charm.land/lipgloss/v2"
 	"context"
-	"example.com/projecthub/internal/application"
-	. "example.com/projecthub/internal/domain"
-	"example.com/projecthub/internal/i18n"
-	"example.com/projecthub/internal/storage/markdown"
 	"fmt"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/procris/ProjectHub/internal/application"
+	. "github.com/procris/ProjectHub/internal/domain"
+	"github.com/procris/ProjectHub/internal/i18n"
+	"github.com/procris/ProjectHub/internal/storage/markdown"
 	"os"
 	"slices"
 	"strings"
@@ -23,7 +23,9 @@ type position struct {
 	column                                             int
 	boardFilter                                        string
 	page, project, filter, query, taskFilter, selected string
-	row, block, source, top                            int
+	source                                             historySource
+	releaseView, environment                           string
+	row, block, top                                    int
 	list                                               bool
 }
 type hit struct {
@@ -527,21 +529,40 @@ type item struct {
 	source, obj, msg, id, detail, branch string
 }
 
+type historySource string
+
+const (
+	historyAll       historySource = ""
+	historyGit       historySource = "GIT"
+	historyReleases  historySource = "RELEASE"
+	historyTasks     historySource = "TASK"
+	historyDecisions historySource = "DECISION"
+	historyAgents    historySource = "RUN"
+	historyCommands  historySource = "COMMAND"
+)
+
+var historyOrder = []historySource{historyAll, historyGit, historyReleases, historyTasks, historyDecisions, historyAgents, historyCommands}
+
 func sources() []string {
-	return []string{i18n.T("All"), "Git", i18n.T("Releases"), i18n.T("Tasks"), i18n.T("Decisions"), i18n.T("Agent runs"), i18n.T("Commands")}
+	labels := map[historySource]string{historyAll: i18n.T("All"), historyGit: "Git", historyReleases: i18n.T("Releases"), historyTasks: i18n.T("Tasks"), historyDecisions: i18n.T("Decisions"), historyAgents: i18n.T("Agent runs"), historyCommands: i18n.T("Commands")}
+	var names []string
+	for _, id := range historyOrder {
+		names = append(names, labels[id])
+	}
+	return names
 }
 func sourceName(s string) string {
 	return i18n.T(map[string]string{"GIT": "Git", "TASK": "Task", "RELEASE": "Release", "DECISION": "Decision", "RUN": "Agent run", "COMMAND": "Commands"}[s])
 }
 
-func feed(p *Project, filter int) []item {
+func feed(p *Project, filter historySource) []item {
 	var a []item
-	if filter == 0 || filter == 6 {
+	if filter == historyAll || filter == historyCommands {
 		for _, r := range p.Commands {
 			a = append(a, item{r.At, "COMMAND", r.Title, r.State, r.ID, r.ID, r.Code})
 		}
 	}
-	if filter == 0 || filter == 5 {
+	if filter == historyAll || filter == historyAgents {
 		for _, r := range p.Runs {
 			at := r.End
 			if at.IsZero() {
@@ -554,19 +575,27 @@ func feed(p *Project, filter int) []item {
 			a = append(a, item{at, "RUN", title, runStatus(r), r.ID, r.Repo, modeName(r.Mode)})
 		}
 	}
-	if filter == 0 || filter == 4 {
+	if filter == historyAll || filter == historyDecisions {
 		for _, d := range p.Decisions {
 			a = append(a, item{d.Recorded, "DECISION", d.Title, d.Outcome, d.ID, d.Context, d.Task})
 		}
 	}
-	if filter == 0 || filter == 1 {
+	if filter == historyAll || filter == historyGit {
 		for _, r := range p.Active() {
 			for _, c := range r.Log {
 				a = append(a, item{c.At, "GIT", r.Title, c.Title, r.ID, c.SHA, r.Local()})
 			}
 		}
 	}
-	if filter == 0 || filter == 2 {
+	if filter == historyAll || filter == historyReleases {
+		for _, v := range p.Campaigns {
+			a = append(a, item{v.Plan.Created, "RELEASE", i18n.T("Plan"), v.Summary(), v.Plan.ID, v.Plan.ID, ""})
+			for _, o := range v.Events {
+				if o.Action != "linked" && o.Action != "confirm" {
+					a = append(a, item{o.Received, "RELEASE", o.Key(), o.Action + " " + o.Result, o.ID, v.Plan.ID, o.Item})
+				}
+			}
+		}
 		for _, e := range p.Events {
 			obj := e.Repo
 			if r := p.Repo(e.Repo); r != nil {
@@ -582,7 +611,7 @@ func feed(p *Project, filter int) []item {
 			a = append(a, item{at, "RELEASE", obj, msg, e.ID, e.Version, e.Target})
 		}
 	}
-	if filter == 0 || filter == 3 {
+	if filter == historyAll || filter == historyTasks {
 		updated := map[string]bool{}
 		for _, ev := range p.Changes {
 			t := p.Task(ev.Task)

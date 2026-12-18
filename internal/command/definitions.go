@@ -6,10 +6,10 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
-	. "example.com/projecthub/internal/domain"
-	"example.com/projecthub/internal/i18n"
-	"example.com/projecthub/internal/storage/markdown"
 	"fmt"
+	. "github.com/procris/ProjectHub/internal/domain"
+	"github.com/procris/ProjectHub/internal/i18n"
+	"github.com/procris/ProjectHub/internal/storage/markdown"
 	"go.yaml.in/yaml/v3"
 	"io/fs"
 	"os"
@@ -80,7 +80,7 @@ type Entry struct {
 
 var variable = regexp.MustCompile(`\$\{([^{}]*)\}`)
 var envName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
-var variables = []string{"project.id", "project.title", "repo.id", "repo.path", "task.id", "version.current", "version.next"}
+var variables = []string{"project.id", "project.title", "repo.id", "repo.path", "task.id", "version.current", "version.next", "release.campaign_id", "release.item_id", "release.attempt_id", "release.component_id", "release.target", "release.criterion", "release.expected_sha"}
 
 func validProgram(p Program) bool {
 	if p.Program == "" || strings.Contains(p.Program, "${") || Safe(p.Program) != p.Program {

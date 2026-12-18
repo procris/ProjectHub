@@ -1,8 +1,8 @@
 package domain
 
 import (
-	"example.com/projecthub/internal/i18n"
 	"fmt"
+	"github.com/procris/ProjectHub/internal/i18n"
 	"time"
 )
 

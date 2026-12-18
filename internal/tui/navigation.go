@@ -1,0 +1,259 @@
+package tui
+
+import (
+	tea "charm.land/bubbletea/v2"
+	. "github.com/procris/ProjectHub/internal/domain"
+	"github.com/procris/ProjectHub/internal/i18n"
+	"slices"
+	"strings"
+)
+
+func (m *Model) mouse(x, y int) tea.Cmd {
+	if m.modal != nil && m.modal.wait {
+		return nil
+	}
+	for i := len(m.hits) - 1; i >= 0; i-- {
+		h := m.hits[i]
+		if x < h.x || x >= h.x+h.w || y < h.y || y >= h.y+h.h {
+			continue
+		}
+		if m.modal != nil {
+			if h.key == "back" || h.key == "forward" {
+				m.modal.idx = h.row
+				return nil
+			}
+			if h.key == "field" {
+				m.modal.focus(h.row)
+				return nil
+			}
+			if h.key == "option" {
+				m.modal.idx = h.row
+				return nil
+			}
+			return m.input(h.key, nil)
+		}
+		switch h.key {
+		case "select":
+			m.row = h.row
+			return nil
+		case "open":
+			m.row = h.row
+			return m.input("enter", nil)
+		case "banner":
+			m.block = 0
+			m.row = 0
+			return m.input("enter", nil)
+		case "block":
+			m.block = h.block
+			m.row = h.row
+			if h.row == 4 {
+				m.row = max(0, len(m.ids())-1)
+			}
+			return m.input("enter", nil)
+		case "source":
+			m.source = historyOrder[h.row]
+			m.row = 0
+			return nil
+		}
+		return m.input(h.key, nil)
+	}
+	return nil
+}
+func (m *Model) input(k string, msg tea.Msg) tea.Cmd {
+	if m.job != nil && m.modal == m.job.screen {
+		if k == "esc" || k == "ctrl+c" {
+			m.cancelCommand()
+		}
+		return nil
+	}
+	if m.cancelRun != nil {
+		if k == "esc" || k == "ctrl+c" {
+			m.cancelRun()
+		}
+		return nil
+	}
+	if m.modal != nil {
+		return m.dialogKey(k, msg)
+	}
+	if m.W < 80 || m.H < 24 {
+		if k == "q" {
+			return tea.Quit
+		}
+		return nil
+	}
+	m.notice = ""
+	p := m.C.Find(m.project)
+	if k == "ctrl+p" || k == ":" {
+		if p == nil {
+			if a := m.visible(); m.row < len(a) {
+				p = a[m.row]
+			}
+		}
+		if p != nil {
+			m.palette(p, m.commandTask(p))
+		}
+		return nil
+	}
+	if k == "i" && (p == nil || m.page == "1") {
+		m.inbox("")
+		return nil
+	}
+	switch k {
+	case "4":
+		if p != nil && m.page != "4" {
+			m.handoff(p, nil)
+		}
+		return nil
+	case "s":
+		m.settings()
+		return nil
+	case "t":
+		m.theme = (m.theme + 1) % 3
+		return nil
+	case "ctrl+r":
+		return m.scan()
+	case "?":
+		m.helpDialog()
+		return nil
+	case "!":
+		m.attention()
+		return nil
+	case "esc":
+		if n := len(m.stack); n > 0 {
+			m.position = m.stack[n-1]
+			m.stack = m.stack[:n-1]
+			m.restore()
+		} else {
+			m.query = ""
+			m.filter = ""
+			m.row = 0
+			m.top = 0
+		}
+		return nil
+	case "0":
+		if p != nil {
+			m.home()
+			m.restore()
+		}
+		return nil
+	case "6":
+		if p != nil && m.page != "6" {
+			m.commandScope = m.commandTask(p)
+			m.loadCommands(p)
+			m.goPage(p, k, 0)
+		}
+		return nil
+	case "1", "2", "3", "7":
+		if p != nil && k != m.page {
+			m.goPage(p, k, 0)
+		}
+		return nil
+	}
+	if p != nil && m.page == "4" {
+		return m.agentKey(p, k)
+	}
+	if p != nil && m.page == "1" && (k == "tab" || k == "shift+tab") {
+		low := 0
+		if len(p.Reasons) == 0 {
+			low = 1
+		}
+		step := 1
+		if k == "shift+tab" {
+			step = -1
+		}
+		m.block = low + (m.block-low+step+5-low)%(5-low)
+		m.row = 0
+		return nil
+	}
+	if m.page == "3" && p != nil {
+		if k == "k" {
+			m.remember()
+			m.board = !m.board
+			if m.boards == nil {
+				m.boards = map[string]bool{}
+			}
+			m.boards[p.ID] = m.board
+			if m.boardFilter == "" {
+				m.boardFilter = "all"
+			}
+			if !m.board && m.taskFilter == "" && m.selected != "" && !slices.Contains(m.ids(), m.selected) {
+				m.taskFilter = "all"
+			}
+			m.restore()
+			return nil
+		}
+		if m.board && (k == "left" || k == "right" || k == "shift+left" || k == "shift+right") {
+			step := 1
+			if strings.HasSuffix(k, "left") {
+				step = -1
+			}
+			next := m.column + step
+			if strings.HasPrefix(k, "shift+") {
+				if a := m.taskRows(p); m.row < len(a) && next >= 0 && next < len(Columns) {
+					t := a[m.row]
+					t.Status = Columns[next]
+					t.Updated = m.stamp()
+					m.details(i18n.T("Status"), t.Title)
+					return m.writeTask(t, 0)
+				}
+				return nil
+			}
+			if next >= 0 && next < len(Columns) && m.inBoard(Columns[next]) {
+				m.column = next
+				m.row = 0
+				m.remember()
+			}
+			return nil
+		}
+	}
+	if m.page == "7" && (k == "left" || k == "right") {
+		d := 1
+		if k == "left" {
+			d = -1
+		}
+		n := len(sources())
+		m.source = historyOrder[(slices.Index(historyOrder, m.source)+d+n)%n]
+		m.row = 0
+		return nil
+	}
+	n := len(m.ids())
+	step, size := 1, 5
+	if p == nil {
+		step = m.cols()
+		size = m.capacity()
+	}
+	switch k {
+	case "up":
+		if m.row >= step {
+			m.row -= step
+		}
+	case "down":
+		if m.row/step < (n-1)/step {
+			m.row = min(n-1, m.row+step)
+		}
+	case "left":
+		if m.row%step > 0 {
+			m.row--
+		}
+	case "right":
+		if m.row%step < step-1 && m.row+1 < n {
+			m.row++
+		}
+	case "home":
+		m.row = 0
+	case "end":
+		m.row = max(0, n-1)
+	case "pgup":
+		m.row = max(0, m.row-size)
+	case "pgdown":
+		m.row = max(0, min(n-1, m.row+size))
+	default:
+		if p == nil {
+			return m.catalogKey(k)
+		}
+		return m.projectKey(p, k)
+	}
+	m.remember()
+	m.restore()
+	return nil
+}

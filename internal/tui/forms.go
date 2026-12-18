@@ -3,10 +3,10 @@ package tui
 import (
 	tea "charm.land/bubbletea/v2"
 	"errors"
-	"example.com/projecthub/internal/application"
-	. "example.com/projecthub/internal/domain"
-	"example.com/projecthub/internal/i18n"
-	"example.com/projecthub/internal/storage/markdown"
+	"github.com/procris/ProjectHub/internal/application"
+	. "github.com/procris/ProjectHub/internal/domain"
+	"github.com/procris/ProjectHub/internal/i18n"
+	"github.com/procris/ProjectHub/internal/storage/markdown"
 	"slices"
 	"sort"
 	"strings"
@@ -250,6 +250,7 @@ func (m *Model) release(p *Project, r Repo) {
 			return m.bad(e)
 		}
 		ev := Event{Doc: markdown.Fresh("release"), Repo: r.ID, Project: p.ID, Target: s[0], Version: s[1], SHA: s[2], Released: at.UTC(), Recorded: m.stamp(), Criterion: r.Release.Criterion, Source: "manual", Evidence: s[4]}
+		ev.Component = r.Component.ID
 		ev.Body = s[5]
 		var cm Commit
 		confirm := func() tea.Cmd {
@@ -271,6 +272,9 @@ func (m *Model) releaseHistory(p *Project) {
 	var lines []string
 	for _, e := range events {
 		s := e.Repo + " · " + e.Version + " · " + Short(e.SHA) + " · " + e.Released.Format(time.RFC3339)
+		if e.Component != "" {
+			s = e.Component + " · " + e.Target + " · " + s
+		}
 		if e.Kind == "release_void" {
 			s = i18n.T("Void ") + e.ReleaseID
 		} else if p.Voided(e.ID) {

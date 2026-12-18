@@ -2,8 +2,8 @@ package application
 
 import (
 	"context"
-	. "example.com/projecthub/internal/domain"
-	"example.com/projecthub/internal/storage/markdown"
+	. "github.com/procris/ProjectHub/internal/domain"
+	"github.com/procris/ProjectHub/internal/storage/markdown"
 	"os"
 	"path/filepath"
 	"testing"

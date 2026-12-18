@@ -2,10 +2,10 @@ package tui
 
 import (
 	"context"
-	"example.com/projecthub/internal/command"
-	. "example.com/projecthub/internal/domain"
-	"example.com/projecthub/internal/i18n"
-	"example.com/projecthub/internal/storage/markdown"
+	"github.com/procris/ProjectHub/internal/command"
+	. "github.com/procris/ProjectHub/internal/domain"
+	"github.com/procris/ProjectHub/internal/i18n"
+	"github.com/procris/ProjectHub/internal/storage/markdown"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -64,8 +64,8 @@ func TestMixedCommandHistory(t *testing.T) {
 	m.app.Commands = command.New(m.app.Store)
 	m.C = m.app.Scan(t.Context(), "")
 	p = m.C.Find(m.project)
-	if len(p.Changes) != 1 || len(feed(p, 2)) != 1 || len(feed(p, 4)) != 1 || len(feed(p, 5)) != 1 || len(feed(p, 6)) != 2 || p.Invalid {
-		t.Fatal(feed(p, 0), m.C.Diagnostics)
+	if len(p.Changes) != 1 || len(feed(p, historyReleases)) != 1 || len(feed(p, historyDecisions)) != 1 || len(feed(p, historyAgents)) != 1 || len(feed(p, historyCommands)) != 2 || p.Invalid {
+		t.Fatal(feed(p, historyAll), m.C.Diagnostics)
 	}
 	seen := map[string]bool{}
 	for _, reason := range p.Reasons {
@@ -126,8 +126,8 @@ func TestC32C35CommandTimeline(t *testing.T) {
 	if len(p.Reasons) != 2 || reasonKey(p.Reasons[0]) == reasonKey(p.Reasons[1]) {
 		t.Fatal(p.Reasons)
 	}
-	if len(feed(p, 6)) != 2 || len(feed(p, 5)) != 0 || len(feed(p, 2)) != 0 {
-		t.Fatal(feed(p, 0))
+	if len(feed(p, historyCommands)) != 2 || len(feed(p, historyAgents)) != 0 || len(feed(p, historyReleases)) != 0 {
+		t.Fatal(feed(p, historyAll))
 	}
 	m.jump(p.Reasons[0])
 	if m.modal == nil || !strings.Contains(view(m), "run1") {
@@ -166,7 +166,7 @@ func TestC36CommandTabs(t *testing.T) {
 					break
 				}
 			}
-			if m.source != 6 || !strings.Contains(view(m), "▸ ") {
+			if m.source != historyCommands || !strings.Contains(view(m), "▸ ") {
 				t.Fatal(view(m))
 			}
 			press(m, "3", "n", "x:y")
@@ -174,6 +174,39 @@ func TestC36CommandTabs(t *testing.T) {
 				t.Fatal(view(m))
 			}
 			press(m, "esc", "tab", "enter")
+		}
+	}
+}
+func TestHistoryRegistry(t *testing.T) {
+	old := historyOrder
+	defer func() { historyOrder = old; i18n.Use(i18n.Pack{}) }()
+	historyOrder = []historySource{historyAll, historyCommands, historyDecisions, historyAgents, historyReleases, historyTasks, historyGit}
+	m := taskModel(t)
+	m.app.Configure()
+	p := m.C.Find(m.project)
+	p.Commands = []CommandSummary{{ID: "run1", Title: "Check"}}
+	p.Decisions = []Decision{{Doc: Doc{ID: "decision"}, Title: "Choice"}}
+	p.Events = []Event{{Doc: Doc{ID: "release"}, Version: "1.2.3"}}
+	p.Runs = []AgentRun{{Doc: Doc{ID: "agent"}, Status: "failed"}}
+	press(m, "7")
+	for _, pack := range m.app.Packs {
+		i18n.Use(pack)
+		for i, id := range historyOrder[1:5] {
+			_ = view(m)
+			for _, h := range m.hits {
+				if h.key == "source" && h.row == i+1 {
+					m.mouse(h.x, h.y)
+					break
+				}
+			}
+			if m.source != id || feed(p, id)[0].source != string(id) {
+				t.Fatal(id)
+			}
+			press(m, "enter")
+			if m.modal == nil {
+				t.Fatal(view(m))
+			}
+			press(m, "esc")
 		}
 	}
 }

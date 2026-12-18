@@ -2,9 +2,9 @@ package main
 
 import (
 	"context"
-	"example.com/projecthub/internal/cli"
-	"example.com/projecthub/internal/tui"
 	"github.com/charmbracelet/x/term"
+	"github.com/procris/ProjectHub/internal/cli"
+	"github.com/procris/ProjectHub/internal/tui"
 	"os"
 )
 

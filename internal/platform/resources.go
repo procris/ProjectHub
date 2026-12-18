@@ -3,9 +3,9 @@ package platform
 import (
 	"context"
 	"errors"
-	. "example.com/projecthub/internal/domain"
-	"example.com/projecthub/internal/i18n"
 	"fmt"
+	. "github.com/procris/ProjectHub/internal/domain"
+	"github.com/procris/ProjectHub/internal/i18n"
 	"net/url"
 	"os"
 	"path/filepath"

@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
-	"example.com/projecthub/internal/application"
-	"example.com/projecthub/internal/i18n"
+	"github.com/procris/ProjectHub/internal/application"
+	"github.com/procris/ProjectHub/internal/i18n"
 )
 
 func TestSettingsAndRestart(t *testing.T) {

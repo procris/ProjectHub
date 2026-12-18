@@ -1,4 +1,4 @@
-module example.com/projecthub
+module github.com/procris/ProjectHub
 
 go 1.27.5
 

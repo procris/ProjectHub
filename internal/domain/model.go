@@ -2,8 +2,8 @@ package domain
 
 import (
 	"cmp"
-	"example.com/projecthub/internal/i18n"
 	"fmt"
+	"github.com/procris/ProjectHub/internal/i18n"
 	"slices"
 	"strings"
 	"time"
@@ -22,11 +22,21 @@ type Workspace struct {
 	Title string
 }
 type Settings struct {
+	Notifications  Alerts `yaml:"notifications,omitempty"`
 	Doc            `yaml:",inline"`
 	Language       string
 	Theme          string
 	View           string
 	RefreshSeconds int `yaml:"refresh_seconds"`
+}
+type Alerts struct {
+	Desktop     bool
+	MuteInApp   bool `yaml:"mute_in_app"`
+	Targets     string
+	SnoozeUntil time.Time `yaml:"snooze_until"`
+	QuietStart  int       `yaml:"quiet_start"`
+	QuietEnd    int       `yaml:"quiet_end"`
+	RepeatHours int       `yaml:"repeat_hours"`
 }
 
 func DefaultSettings() Settings {
@@ -44,6 +54,9 @@ type Meta struct {
 	Updated time.Time `yaml:"updated_at"`
 }
 type Project struct {
+	Campaigns []CampaignView   `yaml:"-"`
+	Jobs      []Job            `yaml:"-"`
+	Streams   []Repo           `yaml:"-"`
 	Commands  []CommandSummary `yaml:"-"`
 	Runs      []AgentRun       `yaml:"-"`
 	Decisions []Decision       `yaml:"-"`
@@ -136,6 +149,8 @@ type Policy struct {
 	Initial           string `yaml:",omitempty"`
 }
 type Repo struct {
+	Components           []Component   `yaml:"components,omitempty"`
+	Component            Component     `yaml:"-"`
 	Commands             CommandPolicy `yaml:"commands,omitempty"`
 	ID, Title, Path, Ref string
 	Release              Policy
@@ -152,7 +167,13 @@ type Commit struct {
 	SHA, Title, Abbrev string
 	At                 time.Time
 }
+type FileChange struct {
+	Kind, Old, Path, Base, Tip               string
+	Tracked, Staged, Unstaged, Binary, Stats bool
+	Plus, Minus                              int
+}
 type Scan struct {
+	Paths                                                         []FileChange
 	BaseAbbrev                                                    string
 	Dir, Branch, Head, Tip, State, Problem                        string
 	Staged, Unstaged, Untracked, Dirty, Count, Files, Plus, Minus int
@@ -160,6 +181,13 @@ type Scan struct {
 	Last                                                          Event
 }
 type Event struct {
+	Component string `yaml:"component_id,omitempty" json:"component_id,omitempty"`
+	Artifact  string `yaml:"artifact,omitempty" json:"artifact,omitempty"`
+	Campaign  string `yaml:"campaign_id,omitempty" json:"campaign_id,omitempty"`
+	Item      string `yaml:"item_id,omitempty" json:"item_id,omitempty"`
+	Attempt   string `yaml:"attempt_id,omitempty" json:"attempt_id,omitempty"`
+	Report    string `yaml:"report_id,omitempty" json:"report_id,omitempty"`
+	Rollback  string `yaml:"rollback_of,omitempty" json:"rollback_of,omitempty"`
 	Doc       `yaml:",inline"`
 	Project   string    `yaml:"project_id" json:"project_id"`
 	Repo      string    `yaml:"repo_id,omitempty" json:"repo_id,omitempty"`
@@ -285,13 +313,13 @@ func (p *Project) Voided(id string) bool {
 }
 func (p *Project) Latest(r Repo) (last Event, conflict bool) {
 	for _, e := range p.Events {
-		if e.Kind != "release" || e.Repo != r.ID || e.Target != r.Release.Target || e.Criterion != r.Release.Criterion || p.Voided(e.ID) {
+		if e.Kind != "release" || e.Repo != r.ID || DefaultComponent(e.Component) != DefaultComponent(r.Component.ID) || e.Target != r.Release.Target || e.Criterion != r.Release.Criterion || p.Voided(e.ID) {
 			continue
 		}
 		if e.Released.After(last.Released) {
 			last = e
 			conflict = false
-		} else if e.Released.Equal(last.Released) && e.SHA != last.SHA {
+		} else if e.Released.Equal(last.Released) && (e.SHA != last.SHA || e.Artifact != last.Artifact) {
 			conflict = true
 		}
 	}
@@ -299,10 +327,17 @@ func (p *Project) Latest(r Repo) (last Event, conflict bool) {
 }
 func (p *Project) Explain() {
 	p.Reasons = []Reason{}
-	repos := p.Active()
+	repos := p.DeliveryRepos()
+	dirty := map[string]bool{}
 	for _, r := range repos {
 		add := func(code, summary, msg, action string) {
 			p.Reasons = append(p.Reasons, Reason{Code: code, Project: p.ID, Repo: r.ID, Severity: "warning", Short: summary, Message: msg, Action: action, Facts: map[string]any{"target": r.Release.Target, "ref": r.Ref, "released": r.Last.SHA, "tip": r.Tip, "commits": r.Count, "files": r.Files, "dirty": r.Dirty, "version": r.Last.Version}})
+			reason := &p.Reasons[len(p.Reasons)-1]
+			reason.Facts["component_id"] = DefaultComponent(r.Component.ID)
+			reason.Facts["criterion"] = r.Release.Criterion
+			if len(r.Components) > 0 {
+				reason.Message = r.Release.Target + " · " + reason.Message
+			}
 		}
 		if r.Pending() {
 			code, summary := "RELEASE_PENDING", "↑ "+r.Title+": "+Commits(r.Count)
@@ -322,7 +357,7 @@ func (p *Project) Explain() {
 			}
 			if len(done) > 0 {
 				code = "PARTIAL_RELEASE"
-				summary = i18n.T("! Partial release")
+				summary = i18n.T("! Mixed release state")
 				msg = strings.Join(done, ". ") + ". " + msg
 			}
 			add(code, summary, msg, i18n.T("Review changes and record the actual release"))
@@ -341,7 +376,8 @@ func (p *Project) Explain() {
 			}
 			add(code, "? "+r.Title+": "+msg, r.Title+": "+msg, i18n.T("Check the path, local branch and release history"))
 		}
-		if r.Dirty > 0 {
+		if r.Dirty > 0 && !dirty[r.ID] {
+			dirty[r.ID] = true
 			add("WORKTREE_DIRTY", "~ "+i18n.Count(r.Dirty, "changed file", "changed files"), fmt.Sprintf(i18n.T("%s: local changes outside HEAD · staged %d, unstaged %d, untracked %d"), r.Title, r.Staged, r.Unstaged, r.Untracked), i18n.T("Check the working tree"))
 		}
 	}

@@ -1,10 +1,11 @@
 package tui
 
 import (
-	. "example.com/projecthub/internal/domain"
-	"example.com/projecthub/internal/i18n"
 	"github.com/charmbracelet/x/ansi"
+	. "github.com/procris/ProjectHub/internal/domain"
+	"github.com/procris/ProjectHub/internal/i18n"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -16,7 +17,7 @@ func state(r Repo) string {
 }
 func tracked(p *Project) []Repo {
 	var a []Repo
-	for _, r := range p.Active() {
+	for _, r := range p.DeliveryRepos() {
 		if r.Release.Enabled {
 			a = append(a, r)
 		}
@@ -50,7 +51,7 @@ func (v *canvas) banner(p *Project, r Repo, y int, overview bool) {
 						b = strings.ToUpper(string(target[0])) + string(target[1:]) + i18n.T(" · local branches ") + r.Local()
 					}
 				} else {
-					title = i18n.T("! Partial release")
+					title = i18n.T("! Mixed release state")
 					a = f(i18n.T("%s at %s. %s awaits release."), prefix, c.Last.Released.In(v.now.Location()).Format("15:04"), r.Title)
 					if !r.Last.Released.IsZero() {
 						d := r.Last.Released.In(v.now.Location())
@@ -88,7 +89,7 @@ func (v *canvas) overview(p *Project) {
 			base += 5
 		}
 	}
-	repos, docs, tasks, events := p.Active(), p.Docs(), p.Filter(""), feed(p, 0)
+	repos, docs, tasks, events := p.Active(), p.Docs(), p.Filter(""), feed(p, historyAll)
 	for b, title := range []string{i18n.T("01 Repositories"), i18n.T("02 Resources"), i18n.T("03 Tasks"), i18n.T("04 Recent events")} {
 		block := b + 1
 		x, y := 0, base
@@ -204,7 +205,16 @@ func (v *canvas) overview(p *Project) {
 	}
 }
 func (v *canvas) releases(p *Project) {
-	a := tracked(p)
+	rows := v.deliveryRows(p)
+	v.deliveryTabs()
+	if v.releaseView != "" {
+		v.drawDeliveries(rows)
+		return
+	}
+	var a []Repo
+	for _, row := range rows {
+		a = append(a, row.repo)
+	}
 	v.help = i18n.T("Esc Back    ↑↓ Select    Enter Details    0 Projects    ! Attention    ? Help")
 	if len(a) == 0 {
 		v.put(7, 0, i18n.T("No tracked repositories · 1 Overview"))
@@ -356,7 +366,7 @@ func (v *canvas) history(p *Project) {
 	x := 0
 	for i, s := range sources() {
 		s = fit(s, min(width(s), v.w/len(sources())-3))
-		if i == v.source {
+		if historyOrder[i] == v.source {
 			s = "▸ " + s
 			v.paint(9, x, width(s), accent, selection, true)
 		}
@@ -365,7 +375,7 @@ func (v *canvas) history(p *Project) {
 		x += width(s) + 2
 	}
 	v.help = i18n.T("Esc Back    ←→ Source    ↑↓ Event    0 Projects    ! Attention    ? Help")
-	if v.source == 4 {
+	if v.source == historyDecisions {
 		v.help = i18n.T("N New decision") + "    " + v.help
 	}
 	if n == 0 {
@@ -399,8 +409,8 @@ func (v *canvas) history(p *Project) {
 	}
 	v.frame(0, y, v.w, sourceName(e.source)+" · "+e.obj, lines, border)
 	v.action(y+4, "[Enter]", "enter")
-	label := sources()[v.source]
-	if v.source == 0 {
+	label := sources()[slices.Index(historyOrder, v.source)]
+	if v.source == historyAll {
 		label = i18n.T("All sources")
 	}
 	v.status = pair(label, f("%d / %d", v.row+1, n), v.w)

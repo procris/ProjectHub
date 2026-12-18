@@ -3,10 +3,10 @@ package markdown
 import (
 	"crypto/sha256"
 	"errors"
-	. "example.com/projecthub/internal/domain"
-	"example.com/projecthub/internal/i18n"
 	"fmt"
 	"github.com/google/uuid"
+	. "github.com/procris/ProjectHub/internal/domain"
+	"github.com/procris/ProjectHub/internal/i18n"
 	"go.yaml.in/yaml/v3"
 	"io/fs"
 	"os"
@@ -342,6 +342,9 @@ func merge(dst, old *yaml.Node, key string) {
 	case yaml.MappingNode:
 		for i := 0; i < len(old.Content); i += 2 {
 			k, v := old.Content[i], old.Content[i+1]
+			if key == "repositories" && k.Value == "components" && find(dst, "components") == nil {
+				continue
+			}
 			// Command policy extension fields are preserved by inline maps.
 			// Only merge unknown policy fields when the entire policy was cleared.
 			if key == "repositories" && k.Value == "commands" {
@@ -572,6 +575,9 @@ func (s Store) Save(value any) error {
 	})
 }
 func (s Store) Append(ev Event, projectHash string) (string, error) {
+	if ev.Source == "verified" || ev.Campaign != "" {
+		return "", errors.New("CONFIRMATION_REQUIRED")
+	}
 	id := ev.ID
 	e := s.locked(func(root *os.Root) error {
 		p := s.Load().Find(ev.Project)
@@ -582,7 +588,7 @@ func (s Store) Append(ev Event, projectHash string) (string, error) {
 			return errors.New(i18n.T("Release not found"))
 		}
 		for _, a := range p.Events {
-			if ev.Kind == "release_void" && a.ReleaseID == ev.ReleaseID || ev.Kind == "release" && a.Kind == "release" && a.Repo == ev.Repo && a.Target == ev.Target && a.Criterion == ev.Criterion && a.SHA == ev.SHA && a.Released.Equal(ev.Released) && a.Version == ev.Version && !p.Voided(a.ID) {
+			if ev.Kind == "release_void" && a.ReleaseID == ev.ReleaseID || ev.Kind == "release" && a.Kind == "release" && DefaultComponent(a.Component) == DefaultComponent(ev.Component) && a.Artifact == ev.Artifact && a.Repo == ev.Repo && a.Target == ev.Target && a.Criterion == ev.Criterion && a.SHA == ev.SHA && a.Released.Equal(ev.Released) && a.Version == ev.Version && !p.Voided(a.ID) {
 				id = a.ID
 				return nil
 			}

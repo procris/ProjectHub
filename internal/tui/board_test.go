@@ -3,9 +3,9 @@ package tui
 import (
 	tea "charm.land/bubbletea/v2"
 	"context"
-	"example.com/projecthub/internal/application"
-	. "example.com/projecthub/internal/domain"
-	"example.com/projecthub/internal/storage/markdown"
+	"github.com/procris/ProjectHub/internal/application"
+	. "github.com/procris/ProjectHub/internal/domain"
+	"github.com/procris/ProjectHub/internal/storage/markdown"
 	"strings"
 	"testing"
 	"time"
@@ -167,7 +167,7 @@ func TestDecisionTimeline(t *testing.T) {
 		t.Fatal(view(m))
 	}
 	press(m, "esc", "esc")
-	if m.page != "7" || m.source != 4 || m.row != 0 || m.project != p.ID {
+	if m.page != "7" || m.source != historyDecisions || m.row != 0 || m.project != p.ID {
 		t.Fatal(view(m))
 	}
 }

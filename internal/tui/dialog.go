@@ -3,9 +3,9 @@ package tui
 import (
 	"charm.land/bubbles/v2/textarea"
 	tea "charm.land/bubbletea/v2"
-	. "example.com/projecthub/internal/domain"
-	"example.com/projecthub/internal/i18n"
 	"github.com/charmbracelet/x/ansi"
+	. "github.com/procris/ProjectHub/internal/domain"
+	"github.com/procris/ProjectHub/internal/i18n"
 	"slices"
 	"strings"
 	"time"

@@ -11,10 +11,16 @@ import (
 func Evidence(ctx context.Context, dir string, op string, args ...string) (string, error) {
 	g := client{ctx: ctx, dir: dir}
 	switch op {
+	case "pristine":
+		return g.run("status", "--porcelain=v1", "-z", "--ignored", "--untracked-files=all", "--ignore-submodules=none")
 	case "root":
 		return "", g.root()
-	case "filters":
-		v, e := g.run("config", "--name-only", "--get-regexp", `^filter\..*\.(clean|process)$`)
+	case "filters", "checkout-filters":
+		pattern := `^filter\..*\.(clean|process)$`
+		if op == "checkout-filters" {
+			pattern = `^filter\..*\.(clean|process|smudge)$`
+		}
+		v, e := g.run("config", "--name-only", "--get-regexp", pattern)
 		if exit(e, 1) {
 			return "", nil
 		}

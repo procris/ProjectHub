@@ -2,7 +2,7 @@ package platform
 
 import (
 	"context"
-	. "example.com/projecthub/internal/domain"
+	. "github.com/procris/ProjectHub/internal/domain"
 	"os"
 	"path/filepath"
 	"strings"

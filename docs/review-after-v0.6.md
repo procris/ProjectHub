@@ -17,3 +17,14 @@ Automated evidence: `go test -count=1 -v -run TestPushGitPartialFailureResume ./
 - [ ] Review selected files, exclusions and exact bumps; decline verification and confirm local-only completion.
 - [ ] Reject the second push, restart, inspect History and Attention, repair the disposable remote, then resume. Count pushes (1, 2, 0), compare local commit IDs and versions, and verify pending deployment warnings and unchanged release history.
 - [ ] Interrupt a custom process and inspect stale-lease guidance. Review the clarity of missing identity, signing, protected branch and credential-helper failures on each native OS.
+
+## v0.4 — release coordination
+
+Follow [Release plans and recovery](releases.md) in a disposable workspace. The automated fixtures use local Git, a fake verifier and fake child programs. Keep real deployment approval outside this walkthrough.
+
+- [ ] Open a v0.3 catalog with a pending journal. Confirm history and language settings survive. Split a repository and inspect legacy, staging and production facts separately.
+- [ ] Confirm only the backend, close the terminal, reopen at 1/2 and select the frontend from Attention. Commit W3, confirm W2 and inspect both 2/2 and the W3 warning. Void a mistaken fact and record an actual rollback separately.
+- [ ] Review verifier provenance, exact artifact, deployment time, mismatch and retry messages with a maintainer. Check that evidence URLs and notification text expose no credentials.
+- [ ] Test real terminal detachment, reconnect, worker cancellation and interrupted startup. Review retained task commits, dirty worktrees, shared Git leases and clean-only cleanup. Check foreground fallback on Windows and macOS.
+- [ ] Try desktop delivery, unavailable notification services, quiet hours, snooze and repeat policy across a restart. Confirm alerts stay visible in Attention.
+- [ ] At 80×24 and 120×36 check keyboard and mouse access to Status, Plans, Jobs, command links, forms and history in English, Russian, a long external pack and NO_COLOR.
