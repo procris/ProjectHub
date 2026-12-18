@@ -261,6 +261,7 @@ func (s Store) Load() Catalog {
 			}
 		}
 	}
+	loadRelationships(root, &c)
 	for _, v := range c.Inbox {
 		if v.State == "converted" {
 			if _, err := destination(c, v); err != nil {

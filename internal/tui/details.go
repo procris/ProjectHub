@@ -125,7 +125,7 @@ func (m *Model) taskDetail(p *Project, t Task) {
 	}
 }
 func (m *Model) helpDialog() {
-	lines := []string{"ProjectHub 0.4.0 · " + m.app.Home + i18n.T(" · machine ") + m.app.Machine, i18n.T("! Attention · T Theme · Esc Back · Ctrl+R Refresh"), i18n.T("↑↓ Select · Home/End · PgUp/PgDn · Enter Open"), i18n.T("Ctrl+P / : Commands")}
+	lines := []string{"ProjectHub 0.5.0 · " + m.app.Home + i18n.T(" · machine ") + m.app.Machine, i18n.T("! Attention · T Theme · Esc Back · Ctrl+R Refresh"), i18n.T("↑↓ Select · Home/End · PgUp/PgDn · Enter Open"), i18n.T("Ctrl+P / : Commands")}
 	if m.page == "" || m.page == "1" {
 		lines = append(lines, i18n.T("[I] Inbox"))
 	}
@@ -146,6 +146,8 @@ func (m *Model) helpDialog() {
 			if m.source == historyDecisions {
 				actions += " · " + i18n.T("N New decision")
 			}
+		case "5":
+			actions = linkHelp()
 		case "1":
 			if m.block >= 1 && m.block <= 3 {
 				actions += i18n.T(" · N Add")

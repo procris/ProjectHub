@@ -9,6 +9,7 @@ import (
 	"github.com/procris/ProjectHub/internal/gitcli"
 	"github.com/procris/ProjectHub/internal/i18n"
 	"github.com/procris/ProjectHub/internal/platform"
+	"github.com/procris/ProjectHub/internal/reuse"
 	"github.com/procris/ProjectHub/internal/storage/markdown"
 	"os"
 	"path/filepath"
@@ -84,6 +85,7 @@ func New(home string) (App, error) {
 func (a App) Scan(ctx context.Context, only string) Catalog {
 	err := a.Recover()
 	c := a.Load()
+	index := reuse.New(c)
 	if err != nil {
 		c.Diagnostics = append(c.Diagnostics, err.Error())
 	}
@@ -91,6 +93,14 @@ func (a App) Scan(ctx context.Context, only string) Catalog {
 		c.Diagnostics = append(c.Diagnostics, i18n.T("Workspace not initialized: phub init"))
 	}
 	if only != "" {
+		c.Diagnostics = slices.DeleteFunc(c.Diagnostics, func(d string) bool {
+			for _, owner := range c.Projects {
+				if owner.ID != only && slices.Contains(owner.LinkProblems, d) {
+					return true
+				}
+			}
+			return false
+		})
 		p := c.Find(only)
 		c.Projects = nil
 		if p != nil {
@@ -186,6 +196,7 @@ func (a App) Scan(ctx context.Context, only string) Catalog {
 			c.Diagnostics = append(c.Diagnostics, a.Delivery.Join(p)...)
 		}
 	}
+	a.observeLinks(ctx, &c, index)
 	slices.SortStableFunc(c.Projects, func(x, y *Project) int {
 		if !x.Activity.Equal(y.Activity) {
 			return y.Activity.Compare(x.Activity)

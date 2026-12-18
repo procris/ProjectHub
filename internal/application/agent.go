@@ -59,6 +59,14 @@ func (a App) BeginRun(ctx context.Context, p *Project, d *Draft, agent Agent) (A
 func (a *Coordinator) validateTask(ctx context.Context, p *Project, d *Draft) (string, Scan, error) {
 	c := a.Load()
 	fresh := c.Find(p.ID)
+	if fresh != nil && d.Task.Origin != "" {
+		if s := fresh.Starter(d.Task.Origin); s != nil {
+			app := App{Store: a.Store, Commands: a.Commands}
+			if err := app.checkStarter(ctx, fresh, *s); err != nil {
+				return "", Scan{}, err
+			}
+		}
+	}
 	bad := errors.New(i18n.T("Context changed; refresh and prepare the task again"))
 	if fresh == nil || fresh.Hash != p.Hash || fresh.Task(d.Task.ID) == nil || fresh.Task(d.Task.ID).Hash != d.Task.Hash {
 		return "", Scan{}, bad

@@ -22,6 +22,12 @@ type client struct {
 	dir    string
 	config []string
 }
+type countKey struct{}
+
+// WithCounter instruments an isolated scan, including parallel child contexts.
+func WithCounter(ctx context.Context, count func()) context.Context {
+	return context.WithValue(ctx, countKey{}, count)
+}
 
 func (g client) run(args ...string) (string, error) {
 	select {
@@ -42,12 +48,18 @@ func (g client) run(args ...string) (string, error) {
 	}
 	cmd.Env = append(cmd.Env, "GIT_TERMINAL_PROMPT=0", "GIT_ALLOW_PROTOCOL=", "GIT_NO_LAZY_FETCH=1", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull, "LC_ALL=C")
 	cmd.WaitDelay = time.Second
+	if count, ok := ctx.Value(countKey{}).(func()); ok {
+		count()
+	}
 	b, err := cmd.Output()
 	if ctx.Err() != nil {
 		return "", ctx.Err()
 	}
 	if ee, ok := err.(*exec.ExitError); ok {
 		return "", fmt.Errorf("git %s: %s: %w", args[0], Safe(strings.TrimSpace(string(ee.Stderr))), err)
+	}
+	if args[0] == "cat-file" && len(args) > 1 && args[1] == "blob" {
+		return string(b), err
 	}
 	return strings.TrimSuffix(string(b), "\n"), err
 }

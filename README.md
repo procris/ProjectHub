@@ -1,4 +1,4 @@
-# ProjectHub 0.4.0
+# ProjectHub 0.5.0
 
 ProjectHub is a local catalog of projects, resources, tasks and actual releases. The TUI and CLI use the same Markdown files and default to English. Use a terminal at least 80×24, or 120×36 for a three-column grid. Building requires the Go version in `go.mod`. Repository checks require Git on PATH. The application builds without CGO.
 
@@ -10,6 +10,21 @@ go build ./cmd/phub
 ```
 
 In Windows Terminal use `.\phub.exe` and Windows paths. Without `--home`, ProjectHub uses `PHUB_HOME`, then `~/.projecthub`. If you skip `init`, press Tab and Enter to confirm creation at startup. Press N to add the first project to the empty workspace. Keep it separate from linked working trees. You can safely repeat `init`.
+
+## Relationships and reuse
+
+Open a consumer project and press **5 → N** to track a local branch, a confirmed release stream or a file. **Tab** switches between Uses and Used by. **Enter** shows the scoped comparison, **V** switches the comparison baseline and **A** opens review actions. Skipping an update advances the review baseline while keeping the previous adoption visible.
+
+Press **J** in the catalog to start a project from multiple sources. Review the pinned files, resolve conflicts and save an English implementation brief. Reopen it with **5 → L**. Creating a task, launching an agent, copying files through Commands and confirming adoption are separate actions.
+
+```sh
+phub check --project CONSUMER_ID --json
+phub relationship list --project SOURCE_ID --direction incoming
+phub relationship show --project CONSUMER_ID --link LINK_ID --json
+phub relationship diff --project CONSUMER_ID --link LINK_ID --since applied
+```
+
+See [Relationships and transfer recovery](docs/relationships.md) and [v0.5 verification](docs/v0.5-verification.md).
 
 ## Settings and language packs
 

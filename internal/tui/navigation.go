@@ -143,7 +143,7 @@ func (m *Model) input(k string, msg tea.Msg) tea.Cmd {
 			m.goPage(p, k, 0)
 		}
 		return nil
-	case "1", "2", "3", "7":
+	case "1", "2", "3", "5", "7":
 		if p != nil && k != m.page {
 			m.goPage(p, k, 0)
 		}

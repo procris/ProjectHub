@@ -144,7 +144,7 @@ func TestC36CommandTabs(t *testing.T) {
 		for _, w := range []int{80, 120} {
 			size(m, w, w*3/10)
 			press(m, "6")
-			if !strings.Contains(view(m), "▸ 6 ") || len(sources()) != 7 {
+			if !strings.Contains(view(m), "▸ 6 ") || len(sources()) != 8 || sources()[7] != i18n.T("Relationships") {
 				t.Fatal(view(m))
 			}
 			for _, h := range m.hits {

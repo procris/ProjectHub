@@ -23,6 +23,8 @@ func (m *Model) catalogKey(k string) tea.Cmd {
 		m.filterDialog(false)
 	case "n":
 		m.editProject(nil)
+	case "j":
+		m.newStarter()
 	case "e", "enter":
 		if m.row < len(ps) {
 			if k == "e" {
@@ -39,6 +41,8 @@ func (m *Model) projectKey(p *Project, k string) tea.Cmd {
 		return m.commandKey(p, k)
 	}
 	switch m.page {
+	case "5":
+		return m.relationshipKey(p, k)
 	case "1":
 		a := m.ids()
 		id := ""

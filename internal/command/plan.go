@@ -20,6 +20,7 @@ type TaskRef struct {
 	ID    string `json:"id"`
 }
 type Request struct {
+	Transfer *Transfer         `json:"transfer,omitempty"`
 	Release  *ReleaseBinding   `json:"release,omitempty"`
 	Project  string            `json:"project_id"`
 	Name     string            `json:"command"`
@@ -31,6 +32,7 @@ type Request struct {
 	Message  string            `json:"-"`
 }
 type Plan struct {
+	Copy         *Starter      `json:"copy,omitempty"`
 	Schema       int           `json:"schema"`
 	Request      Request       `json:"request"`
 	Project      string        `json:"project_id"`
@@ -68,6 +70,17 @@ type Progress struct {
 }
 
 func (r Review) Lines() []string {
+	if r.Plan.Copy != nil {
+		question := i18n.T("Approve these local file writes? No staging or commit.")
+		switch r.Stage {
+		case "trust":
+			question = i18n.T("Trust these source pins and this destination?")
+		case "overwrite":
+			question = i18n.T("Replace this existing file?")
+		}
+		lines := append([]string{question}, r.Details...)
+		return append(lines, r.Plan.Lines()...)
+	}
 	lines := []string{i18n.T("Approve stage") + ": " + r.Stage, i18n.T("Programs and hooks run with your permissions and may access the network.")}
 	switch r.Stage {
 	case "local":
@@ -97,6 +110,9 @@ func (s *Service) busy() bool {
 	return false
 }
 func (s *Service) Plan(ctx context.Context, q Request) (Plan, error) {
+	if q.Transfer != nil {
+		return s.transferPlan(ctx, q, nil)
+	}
 	// A later edit to an input form must not retarget an existing preview.
 	q.Repos = slices.Clone(q.Repos)
 	q.Files = slices.Clone(q.Files)
@@ -306,6 +322,14 @@ func inside(root, path string) bool {
 func (p Plan) Lines() []string {
 	lines := []string{p.Project + " · " + p.Command + " · " + p.Title, strings.Join(p.Steps, " → ")}
 	lines = append(lines, p.Blockers...)
+	if c := p.Copy; c != nil {
+		for _, row := range c.Inputs {
+			lines = append(lines, row.ID+" · "+row.Link.Source+" "+row.Link.Initial)
+		}
+		for _, f := range c.Files {
+			lines = append(lines, fmt.Sprintf("%s %s → %s (%d B) %s → %s %s", i18n.T(f.Kind), Safe(f.Key()), Safe(f.Destination), f.Size, f.Before, f.After, Safe(f.Reason)))
+		}
+	}
 	lines = append(lines, p.Skipped...)
 	if slices.Contains(p.Blockers, "WORKSPACE_BUSY") {
 		lines = append(lines, i18n.T("Finish workspace recovery and refresh before previewing."))

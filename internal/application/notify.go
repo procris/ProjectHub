@@ -50,6 +50,9 @@ func (a App) Notify(ctx context.Context, cat Catalog, now time.Time) error {
 				continue
 			}
 			key := Seal([]any{p.ID, r.Code, r.Repo, r.Task, r.Resource, target, r.Facts["component_id"], r.Facts["criterion"], r.Facts["campaign_id"], r.Facts["item_id"], r.Facts["state"], r.Facts["run_id"], r.Facts["job_id"], r.Facts["tip"], r.Facts["released"]})
+			if link, ok := r.Facts["link_id"].(string); ok {
+				key = Seal([]any{p.ID, r.Code, link, r.Facts["generation"], r.Facts["observation_id"]})
+			}
 			path := filepath.Join(dir, key)
 			if e = os.Mkdir(path+".lock", 0700); os.IsExist(e) {
 				continue

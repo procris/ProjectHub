@@ -57,6 +57,14 @@ func (r Result) NeedsMessage() bool {
 }
 func (r Result) Summary() CommandSummary {
 	s := CommandSummary{ID: r.ID, Title: r.Plan.Title, Project: r.Project, State: r.State, Code: r.Code, At: r.At}
+	if plan := r.Plan.Copy; plan != nil {
+		s.Transfers = map[string]string{}
+		for _, row := range plan.Inputs {
+			if row.Link.Mode != "reference" {
+				s.Transfers[row.ID] = Seal([]any{row.Link.Generation, row.Link.Initial, row.Link.InitialRelease})
+			}
+		}
+	}
 	for _, e := range r.Events {
 		if e.Repo != "" {
 			s.Repo = e.Repo

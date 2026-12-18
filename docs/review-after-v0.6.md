@@ -28,3 +28,11 @@ Follow [Release plans and recovery](releases.md) in a disposable workspace. The 
 - [ ] Test real terminal detachment, reconnect, worker cancellation and interrupted startup. Review retained task commits, dirty worktrees, shared Git leases and clean-only cleanup. Check foreground fallback on Windows and macOS.
 - [ ] Try desktop delivery, unavailable notification services, quiet hours, snooze and repeat policy across a restart. Confirm alerts stay visible in Attention.
 - [ ] At 80×24 and 120×36 check keyboard and mouse access to Status, Plans, Jobs, command links, forms and history in English, Russian, a long external pack and NO_COLOR.
+
+## v0.5 — relationships and reuse
+
+- [ ] Start with a pending UI link. Inspect the first inventory, approve a copy, verify the files, then confirm adoption. Ignore a later update with a reason and compare both baselines.
+- [ ] Change stack and authentication together. Follow both Attention entries, confirm one, defer the other and return from the source’s Used by list.
+- [ ] Watch production while staging changes. Inspect a rollback and a void, including the state with no remaining release.
+- [ ] Compose two repositories and a note with **J**. Resolve the manifest conflict, reopen the brief after restart and check English, Russian, keyboard and mouse at both sizes.
+- [ ] Interrupt a transfer in a disposable repository. Verify that edited bytes block resume, check each approval and confirm only the fully transferred scope.

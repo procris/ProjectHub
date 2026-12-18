@@ -71,10 +71,16 @@ func (v *canvas) commands(p *Project) {
 }
 func (m *Model) palette(p *Project, task *command.TaskRef) {
 	entries := m.app.Commands.List(p)
+	entries = append(entries, command.Entry{Key: "5/relationships", Title: i18n.T("Relationships")})
 	query := ""
 	var visible []command.Entry
 	m.menu("", []string{""}, func(i int) tea.Cmd {
 		if i < len(visible) {
+			if visible[i].Key == "5/relationships" {
+				m.modal = nil
+				m.goPage(p, "5", 0)
+				return nil
+			}
 			m.preview(command.Request{Project: p.ID, Name: visible[i].Key, Task: task}, m.modal)
 		}
 		return nil
@@ -251,6 +257,25 @@ func (m *Model) showCommand(id string) {
 		m.details(i18n.T("Commands"), id, err.Error())
 	} else {
 		m.details(i18n.T("Commands"), append(r.Lines(), r.Plan.Lines()...)...)
+		if r.Plan.Copy != nil && r.State == "succeeded" {
+			m.modal.hint = i18n.T("A Compare and confirm adoption")
+			m.modal.actions = map[string]func() tea.Cmd{"a": func() tea.Cmd {
+				var labels []string
+				for _, row := range r.Plan.Copy.Inputs {
+					labels = append(labels, row.Link.Source+" · "+row.Link.Label(false)+" · "+row.ID)
+				}
+				m.menu(i18n.T("Relationships"), labels, func(i int) tea.Cmd {
+					link, e := m.app.CompareLink(m.ctx, r.Project, r.Plan.Copy.Inputs[i].ID, "applied")
+					if e != nil {
+						return m.bad(e)
+					}
+					link.Run = id
+					m.linkDetail(link, "applied")
+					return nil
+				})
+				return nil
+			}}
+		}
 		if r.State != "succeeded" && r.State != "finished_local" {
 			m.modal.hint = i18n.T("R Resume")
 			m.modal.actions = map[string]func() tea.Cmd{"r": func() tea.Cmd {

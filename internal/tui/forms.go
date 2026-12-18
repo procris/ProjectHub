@@ -16,7 +16,7 @@ import (
 func csv(s string) []string {
 	return strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ' ' || r == '\n' })
 }
-func (m *Model) bad(e error) tea.Cmd { m.modal.err = Safe(e.Error()); return nil }
+func (m *Model) bad(e error) tea.Cmd { m.modal.err = Safe(i18n.T(e.Error())); return nil }
 func (m *Model) stamp() time.Time {
 	return time.Now().UTC()
 }

@@ -119,6 +119,12 @@ func (x *execution) resolve(t Participant) (Participant, error) {
 	if p.seal() != p.Fingerprint || p.Project != p.Request.Project || p.Command != p.Request.Name || x.busy() {
 		return t, bad
 	}
+	if p.Request.Transfer != nil {
+		if p.Copy == nil || len(p.Participants) != 1 || t.Git != nil || len(t.Programs) != 0 || !slices.Equal(p.Steps, []string{"transfer"}) {
+			return t, bad
+		}
+		return t, nil
+	}
 	c := x.Store.Load()
 	pr := c.Find(p.Project)
 	if pr == nil {
@@ -239,6 +245,19 @@ func (x *execution) run() Result {
 			}
 		}
 	}
+	if p.Request.Transfer != nil {
+		if !x.ask("trust", []string{p.Fingerprint}) {
+			return block("TRUST_REQUIRED")
+		}
+		for _, f := range p.Copy.Files {
+			if f.Kind == "replace" && !x.ask("overwrite", []string{f.Destination, f.Before, f.After}) {
+				return block("APPROVAL_REQUIRED")
+			}
+		}
+		x.mu.Lock()
+		x.trusted[p.Fingerprint] = true
+		x.mu.Unlock()
+	}
 	if !x.ask("local", []string{p.Fingerprint}) {
 		return block("APPROVAL_REQUIRED")
 	}
@@ -251,6 +270,9 @@ func (x *execution) run() Result {
 			l.Release()
 		}
 	}()
+	if p.Request.Transfer != nil && x.verifyTransfer() != nil {
+		return block("COMMAND_DRIFT")
+	}
 	if !x.resume {
 		for _, t := range p.Participants {
 			if err := x.check(t, false); err != nil {
@@ -279,6 +301,12 @@ func (x *execution) run() Result {
 	}
 	if err := x.log(EventRecord{Step: "local", State: "approved"}); err != nil {
 		return x.stop(err)
+	}
+	if p.Request.Transfer != nil {
+		if err := x.transfer(); err != nil {
+			return x.stop(err)
+		}
+		return x.finish("succeeded", "")
 	}
 	if err := x.local(); err != nil {
 		return x.stop(err)

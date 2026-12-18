@@ -54,25 +54,28 @@ type Meta struct {
 	Updated time.Time `yaml:"updated_at"`
 }
 type Project struct {
-	Campaigns []CampaignView   `yaml:"-"`
-	Jobs      []Job            `yaml:"-"`
-	Streams   []Repo           `yaml:"-"`
-	Commands  []CommandSummary `yaml:"-"`
-	Runs      []AgentRun       `yaml:"-"`
-	Decisions []Decision       `yaml:"-"`
-	Origin    string           `yaml:"origin,omitempty"`
-	Meta      `yaml:",inline"`
-	Stage     string
-	Tags      []string
-	Next      string `yaml:"next_step"`
-	Repos     []Repo `yaml:"repositories"`
-	Resources []Resource
-	Tasks     []Task    `yaml:"-"`
-	Changes   []Change  `yaml:"-"`
-	Events    []Event   `yaml:"-"`
-	Reasons   []Reason  `yaml:"-"`
-	Activity  time.Time `yaml:"-"`
-	Invalid   bool      `yaml:"-"`
+	Starters     []Starter        `yaml:"-" json:"-"`
+	Uses, UsedBy []*Relationship  `yaml:"-" json:"-"`
+	LinkProblems []string         `yaml:"-" json:"-"`
+	Campaigns    []CampaignView   `yaml:"-"`
+	Jobs         []Job            `yaml:"-"`
+	Streams      []Repo           `yaml:"-"`
+	Commands     []CommandSummary `yaml:"-"`
+	Runs         []AgentRun       `yaml:"-"`
+	Decisions    []Decision       `yaml:"-"`
+	Origin       string           `yaml:"origin,omitempty"`
+	Meta         `yaml:",inline"`
+	Stage        string
+	Tags         []string
+	Next         string `yaml:"next_step"`
+	Repos        []Repo `yaml:"repositories"`
+	Resources    []Resource
+	Tasks        []Task    `yaml:"-"`
+	Changes      []Change  `yaml:"-"`
+	Events       []Event   `yaml:"-"`
+	Reasons      []Reason  `yaml:"-"`
+	Activity     time.Time `yaml:"-"`
+	Invalid      bool      `yaml:"-"`
 }
 type AgentRun struct {
 	Doc                `yaml:",inline"`
@@ -215,7 +218,8 @@ type Reason struct {
 	Short    string         `json:"short"`
 }
 type Catalog struct {
-	Inbox []Idea
+	Comparisons int
+	Inbox       []Idea
 	Workspace
 	Machine     Machine
 	Projects    []*Project

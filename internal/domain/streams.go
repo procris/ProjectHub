@@ -40,18 +40,8 @@ func validComponents(r Repo) bool {
 			return false
 		}
 		seen[c.ID] = true
-		for _, pattern := range slices.Concat(c.Include, c.Exclude) {
-			if pattern == "" || strings.HasPrefix(pattern, "/") || strings.ContainsAny(pattern, ":\\") || Safe(pattern) != pattern {
-				return false
-			}
-			for _, seg := range strings.Split(pattern, "/") {
-				if seg == "" || seg == ".." || seg == "." || seg != "**" && strings.Contains(seg, "**") {
-					return false
-				}
-				if _, e := path.Match(seg, ""); e != nil {
-					return false
-				}
-			}
+		if !ValidPatterns(c.Include, c.Exclude) {
+			return false
 		}
 		targets := map[string]bool{}
 		for _, t := range c.Targets {
@@ -60,6 +50,22 @@ func validComponents(r Repo) bool {
 				return false
 			}
 			targets[key] = true
+		}
+	}
+	return true
+}
+func ValidPatterns(include, exclude []string) bool {
+	for _, pattern := range slices.Concat(include, exclude) {
+		if pattern == "" || strings.HasPrefix(pattern, "/") || strings.ContainsAny(pattern, ":\\") || Safe(pattern) != pattern {
+			return false
+		}
+		for _, seg := range strings.Split(pattern, "/") {
+			if seg == "" || seg == ".." || seg == "." || seg != "**" && strings.Contains(seg, "**") {
+				return false
+			}
+			if _, e := path.Match(seg, ""); e != nil {
+				return false
+			}
 		}
 	}
 	return true

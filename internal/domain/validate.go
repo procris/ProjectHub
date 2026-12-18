@@ -50,6 +50,22 @@ func Validate(d Doc, value any) error {
 	}
 	bad := errors.New(i18n.T("Check required fields for ") + d.Kind)
 	switch v := value.(type) {
+	case *Starter:
+		if d.Kind != "starter" || !v.Valid() {
+			return bad
+		}
+	case *Brief:
+		if d.Kind != "starter_brief" || !ID(v.Project) || v.Fingerprint == "" {
+			return bad
+		}
+	case *Link:
+		if d.Kind != "relationship" || !v.Valid() {
+			return bad
+		}
+	case *LinkFact:
+		if d.Kind != "link_event" || !v.Valid() {
+			return bad
+		}
 	case *Campaign:
 		if d.Kind != "release_plan" || !ID(v.Project) {
 			return bad

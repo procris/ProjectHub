@@ -25,6 +25,7 @@ type CommandPolicy struct {
 	Extra    map[string]any `yaml:",inline" json:"-"`
 }
 type CommandSummary struct {
+	Transfers                                             map[string]string `json:"-"`
 	ID, Title, Project, State, Code, Repo, Step, Evidence string
 	At                                                    time.Time
 }

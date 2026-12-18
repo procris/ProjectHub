@@ -30,6 +30,14 @@ func (op mutation) valid() bool {
 	}
 	var value any
 	switch d.Kind {
+	case "starter":
+		value = &Starter{}
+	case "starter_brief":
+		value = &Brief{}
+	case "relationship":
+		value = &Link{}
+	case "link_event":
+		value = &LinkFact{}
 	case "project":
 		value = &Project{}
 	case "idea":
@@ -45,6 +53,14 @@ func (op mutation) valid() bool {
 		return false
 	}
 	switch v := value.(type) {
+	case *Starter:
+		return op.Before == "" && op.Path == "projects/"+v.Project+"/starters/"+v.ID+".md"
+	case *Brief:
+		return op.Before == "" && op.Path == "projects/"+v.Project+"/briefs/"+v.ID+".md"
+	case *Link:
+		return op.Path == linkPath(*v)
+	case *LinkFact:
+		return op.Before == "" && op.Path == factPath(*v)
 	case *Project:
 		return op.Before == "" && op.Path == "projects/"+v.ID+"/project.md"
 	case *Idea:
@@ -94,7 +110,7 @@ func recoverPending(root *os.Root) error {
 	}
 	seen := map[string]bool{}
 	for _, op := range b {
-		if !op.valid() || seen[op.Path] {
+		if !op.valid() || seen[op.Path] || !safeCoord(root, op.Path) {
 			return bad
 		}
 		seen[op.Path] = true

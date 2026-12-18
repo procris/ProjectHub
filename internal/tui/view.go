@@ -17,6 +17,8 @@ import (
 )
 
 type position struct {
+	incoming                                           bool
+	linkFilter                                         string
 	draft                                              *application.Draft
 	agentRow                                           int
 	board                                              bool
@@ -50,6 +52,7 @@ type Model struct {
 	hits               []hit
 	notice             string
 	busy               bool
+	cancelScan         context.CancelFunc
 	modal              *dialog
 	app                application.App
 	ctx                context.Context
@@ -298,6 +301,8 @@ func (m *Model) View() tea.View {
 			}
 		case "4":
 			v.agentPage(p)
+		case "5":
+			v.relationships(p)
 		case "7":
 			v.history(p)
 		case "6":
@@ -419,7 +424,9 @@ func (v *canvas) catalog() {
 			buttons += i18n.T("   [Tab] List")
 		}
 	}
+	buttons = i18n.T("[J] New from projects") + "  " + buttons
 	v.put(6, 0, pair("/ "+query, buttons, v.w))
+	v.action(6, i18n.T("[J] New from projects"), "j")
 	v.action(6, i18n.T("[S] Settings"), "s")
 	v.action(6, i18n.T("[I] Inbox"), "i")
 	v.action(6, i18n.T("[F] Filter"), "f")
@@ -483,12 +490,18 @@ func (v *canvas) card(p *Project, x, y, w, i int) {
 	lines := make([]string, 9)
 	lines[0] = pair(v.displayName(p), v.age(p.Activity, false), n)
 	lines[1] = label(p.Stage)
+	if len(p.Uses)+len(p.UsedBy) > 0 {
+		lines[2] = f(i18n.T("Uses %d · Used by %d"), len(p.Uses), len(p.UsedBy))
+	}
 	copy(lines[3:5], strings.Split(ansi.Hardwrap(Safe(p.Next), n, true), "\n"))
 	lines[6] = i18n.Count(len(p.Filter("")), "task", "tasks") + counts(p)
 	lines[8] = summary(p)
 	if len(p.Reasons) > 1 {
 		lines[7] = lines[8]
 		lines[8] = p.Reasons[1].Short
+		if len(p.Reasons) > 2 {
+			lines[8] = pair(lines[8], f("+%d", len(p.Reasons)-2), n)
+		}
 	}
 	v.frame(x, y, w, title, lines, color)
 	v.paint(y+1, x+2, n, text, 0, true)
@@ -501,7 +514,7 @@ func (v *canvas) card(p *Project, x, y, w, i int) {
 }
 
 func pages() []string {
-	return []string{"1 " + i18n.T("Overview"), "2 " + i18n.T("Releases"), "3 " + i18n.T("Tasks"), "4 " + i18n.T("Agent"), "6 " + i18n.T("Commands"), "7 " + i18n.T("History")}
+	return []string{"1 " + i18n.T("Overview"), "2 " + i18n.T("Releases"), "3 " + i18n.T("Tasks"), "4 " + i18n.T("Agent"), "5 " + i18n.T("Relationships"), "6 " + i18n.T("Commands"), "7 " + i18n.T("History")}
 }
 
 func (v *canvas) tabs() {
@@ -539,26 +552,41 @@ const (
 	historyDecisions historySource = "DECISION"
 	historyAgents    historySource = "RUN"
 	historyCommands  historySource = "COMMAND"
+	historyLinks     historySource = "RELATIONSHIP"
 )
 
-var historyOrder = []historySource{historyAll, historyGit, historyReleases, historyTasks, historyDecisions, historyAgents, historyCommands}
+var historyOrder = []historySource{historyAll, historyGit, historyReleases, historyTasks, historyDecisions, historyAgents, historyCommands, historyLinks}
 
 func sources() []string {
 	labels := map[historySource]string{historyAll: i18n.T("All"), historyGit: "Git", historyReleases: i18n.T("Releases"), historyTasks: i18n.T("Tasks"), historyDecisions: i18n.T("Decisions"), historyAgents: i18n.T("Agent runs"), historyCommands: i18n.T("Commands")}
 	var names []string
+	labels[historyLinks] = i18n.T("Relationships")
 	for _, id := range historyOrder {
 		names = append(names, labels[id])
 	}
 	return names
 }
 func sourceName(s string) string {
+	if s == string(historyLinks) {
+		return i18n.T("Relationships")
+	}
 	return i18n.T(map[string]string{"GIT": "Git", "TASK": "Task", "RELEASE": "Release", "DECISION": "Decision", "RUN": "Agent run", "COMMAND": "Commands"}[s])
 }
 
 func feed(p *Project, filter historySource) []item {
 	var a []item
-	if filter == historyAll || filter == historyCommands {
+	if filter == historyAll || filter == historyLinks {
+		for _, r := range p.Uses {
+			for _, ev := range r.Facts {
+				a = append(a, item{ev.At, string(historyLinks), r.Source + " · " + r.Label(false), i18n.T(ev.Action) + " " + Safe(ev.Rationale), ev.ID, r.ID, ev.Task})
+			}
+		}
+	}
+	if filter == historyAll || filter == historyCommands || filter == historyLinks {
 		for _, r := range p.Commands {
+			if filter == historyLinks && len(r.Transfers) == 0 {
+				continue
+			}
 			a = append(a, item{r.At, "COMMAND", r.Title, r.State, r.ID, r.ID, r.Code})
 		}
 	}

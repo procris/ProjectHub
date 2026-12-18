@@ -13,6 +13,8 @@ func (m *Model) event(p *Project) {
 	}
 	e := a[m.row]
 	switch e.source {
+	case string(historyLinks):
+		m.openRelationship(p, e.detail)
 	case "COMMAND":
 		m.showCommand(e.id)
 	case "RUN":

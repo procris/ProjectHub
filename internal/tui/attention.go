@@ -5,6 +5,12 @@ import (
 )
 
 func (m *Model) jump(r Reason) {
+	if id, ok := r.Facts["link_id"].(string); ok {
+		if p := m.C.Find(r.Project); p != nil {
+			m.openRelationship(p, id)
+		}
+		return
+	}
 	if p := m.C.Find(r.Project); p != nil {
 		if id, ok := r.Facts["campaign_id"].(string); ok {
 			item, _ := r.Facts["item_id"].(string)

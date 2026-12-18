@@ -49,15 +49,24 @@ func (m *Model) Init() tea.Cmd {
 }
 func (m *Model) scan() tea.Cmd {
 	if m.busy {
+		if m.cancelScan != nil {
+			m.cancelScan()
+		}
 		m.queued = true
 		return nil
 	}
 	m.busy = true
 	m.generation++
 	g := m.generation
-	app, ctx := m.app, m.ctx
+	app := m.app
+	ctx, cancel := context.WithCancel(m.ctx)
+	m.cancelScan = cancel
 	return func() tea.Msg {
+		defer cancel()
 		c := app.Scan(ctx, "")
+		if ctx.Err() != nil {
+			return snapshot{g, c}
+		}
 		if e := app.Notify(ctx, c, time.Now()); e != nil {
 			c.Diagnostics = append(c.Diagnostics, e.Error())
 		}
@@ -118,6 +127,10 @@ func (m *Model) ids() []string {
 		for _, t := range m.taskRows(p) {
 			a = append(a, t.ID)
 		}
+	case "5":
+		for _, r := range m.relationshipRows(p) {
+			a = append(a, r.ID)
+		}
 	case "7":
 		for _, e := range feed(p, m.source) {
 			a = append(a, e.source+"/"+e.id+"/"+e.at.UTC().Format(time.RFC3339Nano)+"/"+e.detail)
@@ -174,6 +187,8 @@ func (m *Model) goPage(p *Project, page string, row int) {
 	m.page = page
 	m.row = max(0, row)
 	m.source = historyAll
+	m.incoming = false
+	m.linkFilter = ""
 	m.releaseView = ""
 	m.environment = ""
 	m.taskFilter = ""
@@ -194,6 +209,9 @@ func reasons(c Catalog) []Reason {
 	return a
 }
 func reasonKey(r Reason) string {
+	if id, ok := r.Facts["link_id"].(string); ok {
+		return f("%s/%v", id, r.Facts["observation_id"])
+	}
 	if id, ok := r.Facts["campaign_id"].(string); ok {
 		return f("%s/%v/%v", id, r.Facts["item_id"], r.Facts["state"])
 	}
@@ -335,7 +353,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				if m.modal.kind == "confirm" && m.modal.prev != nil {
 					m.modal = m.modal.prev
 				}
-				m.modal.err = Safe(k.err.Error())
+				m.modal.err = Safe(i18n.T(k.err.Error()))
 				if m.page == "3" {
 					cmd = m.scan()
 				}
