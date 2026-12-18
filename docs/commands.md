@@ -6,6 +6,30 @@ Open a project and press **6**, or use **Ctrl+P** or **:** on a highlighted proj
 
 Use **N** to create, **E** to edit, **O** to open the file, **D** to disable, **R** to reload, **H** for runs and **X** to revoke session trust. Keep the form ID, scope and front matter consistent. Built-ins are read-only. You can also use an external editor.
 
+### Builder and Bash example
+
+Choose a process or workflow preset. Scope defines where the command is stored. Choose the working directory separately. Use arrows on choices, Tab between fields, Enter to edit argument rows, Ctrl+↑/↓ to reorder and D to remove. Ctrl+D shows the working directory and Ctrl+F selects a script. Ctrl+E opens the scrolling Markdown source. Ctrl+S there validates and applies to the draft; Ctrl+S in the builder saves the definition. Esc lets you discard changes. Review the executable, script fingerprints and resolved arguments before granting trust.
+
+```yaml
+---
+schema: 1
+kind: command
+id: check-script
+title: Run repository checks
+scope: project
+executor: process
+cwd: repo
+program: bash
+args: ["scripts/check.sh", "--verbose"]
+timeout_seconds: 300
+env_allow: []
+---
+```
+
+Install Bash on the host. The first argument must be a literal local script inside the resolved working directory. Keep a path containing spaces in one argument. Options such as `-c`, dynamic script names and path escapes are rejected. There is no interpreter fallback.
+
+For a process, `cwd: custom` and `cwd_path: services/api` select an existing subdirectory of an explicitly chosen repository. Alternatively use a mapped directory such as `cwd_path: root://tools/checks`. Review the resolved physical location after a machine mapping changes. Git worktrees and common directories participate in writer leases. Release commands still require the release repository. Keep `cwd: workspace` limited to workspace scope.
+
 | Workspace-relative path | Qualified ID |
 |---|---|
 | `commands/verify.md` | `workspace/verify` |

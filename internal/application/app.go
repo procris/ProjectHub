@@ -112,6 +112,23 @@ func (a App) ReadOnly() (Catalog, error) {
 	return c, check()
 }
 func (a App) inspect(ctx context.Context, c Catalog, only string) Catalog {
+	c.WorkspaceReasons = a.WorkspaceAlerts()
+	if !c.Missing {
+		views, err := a.Batches()
+		if err != nil {
+			c.Diagnostics = append(c.Diagnostics, err.Error())
+		}
+		for _, v := range views {
+			for _, it := range v.Items {
+				if p := c.Find(it.Project); p != nil {
+					p.Batches = append(p.Batches, v)
+				}
+				if it.State == "failed" || it.State == "uncertain" || it.State == "running" || it.State == "review" || it.Status == "missing" {
+					c.WorkspaceReasons = append(c.WorkspaceReasons, Reason{Project: it.Project, Code: "BATCH_REVIEW", Severity: "warning", Message: v.ID + " · " + it.Project + " · " + it.State, Short: i18n.T("Batches"), Action: i18n.T("Review"), Facts: map[string]any{"batch_id": v.ID}})
+				}
+			}
+		}
+	}
 	index := reuse.New(c)
 	if c.Missing {
 		c.Diagnostics = append(c.Diagnostics, i18n.T("Workspace not initialized: phub init"))
@@ -137,6 +154,15 @@ func (a App) inspect(ctx context.Context, c Catalog, only string) Catalog {
 	sets := map[*Repo]*[]Repo{}
 	for _, p := range c.Projects {
 		seen := map[string]bool{}
+		endpoints, err := a.Environments(p.ID)
+		if err != nil {
+			c.Diagnostics = append(c.Diagnostics, err.Error())
+		}
+		for _, e := range endpoints {
+			if e.Active {
+				p.Endpoints = append(p.Endpoints, e)
+			}
+		}
 		for i := range p.Repos {
 			r := &p.Repos[i]
 			if r.Inactive {

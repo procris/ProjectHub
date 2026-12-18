@@ -106,7 +106,13 @@ func status(raw string, s *Scan) {
 		case '?':
 			s.Untracked++
 			s.Dirty++
-		case '1', '2', 'u':
+		case 'u':
+			s.Dirty++
+			s.Conflicts++
+			// Preserve the existing index and worktree totals for unmerged paths.
+			s.Staged++
+			s.Unstaged++
+		case '1', '2':
 			s.Dirty++
 			if line[2] != '.' {
 				s.Staged++
@@ -211,12 +217,17 @@ func (g client) read(r Repo, s *Scan, conflict bool, c *Comparison) error {
 		return e
 	}
 	status(raw, s)
+	if s.Branch == "" || s.Head != "(initial)" && !SHA(s.Head) {
+		return errors.New(i18n.T("Incomplete Git status"))
+	}
+	s.StatusOK = true
 	if s.Head == "(initial)" {
 		refs, e := g.run("rev-list", "--all", "--max-count=1")
 		if e != nil {
 			return e
 		}
 		if refs == "" {
+			s.Empty = true
 			c.Empty = true
 			return nil
 		}
@@ -226,7 +237,13 @@ func (g client) read(r Repo, s *Scan, conflict bool, c *Comparison) error {
 	}
 	tip, e := g.run("rev-parse", "--verify", r.Ref+"^{commit}")
 	if e != nil || !SHA(tip) {
-		return fmt.Errorf(i18n.T("Local branch %s is missing: %v"), r.Local(), e)
+		missing := fmt.Errorf(i18n.T("Local branch %s is missing: %v"), r.Local(), e)
+		if SHA(s.Head) {
+			// Keep local history accessible without substituting HEAD for the release tip.
+			s.Log, e = g.log(s.Head, 5)
+			return errors.Join(missing, e)
+		}
+		return missing
 	}
 	s.Tip = tip
 	s.Log, e = g.log(tip, 5)

@@ -25,9 +25,7 @@ func (OpenCode) Command(ctx context.Context, dir, mode, prompt string) (*exec.Cm
 	}
 	switch mode {
 	case "interactive":
-		cmd := exec.CommandContext(ctx, "opencode")
-		cmd.Dir = dir
-		return cmd, nil
+		return interactiveCommand(ctx, dir), nil
 	case "run":
 		cmd := exec.CommandContext(ctx, "opencode", "run")
 		cmd.Dir = dir
@@ -40,6 +38,9 @@ func (OpenCode) Command(ctx context.Context, dir, mode, prompt string) (*exec.Cm
 
 // BeginRun rechecks the selected workspace snapshot before releasing control.
 func (a App) BeginRun(ctx context.Context, p *Project, d *Draft, agent Agent) (AgentRun, *exec.Cmd, error) {
+	return a.beginReserved(ctx, p, d, agent, "")
+}
+func (a App) beginReserved(ctx context.Context, p *Project, d *Draft, agent Agent, id string) (AgentRun, *exec.Cmd, error) {
 	dir, before, err := a.Delivery.validateTask(ctx, p, d)
 	if err != nil {
 		return AgentRun{}, nil, err
@@ -51,6 +52,9 @@ func (a App) BeginRun(ctx context.Context, p *Project, d *Draft, agent Agent) (A
 	}
 	run := AgentRun{Doc: markdown.Fresh("run"), Task: d.Task.ID, Repo: r.ID, Project: p.ID, Tool: "opencode", Mode: d.Mode, Status: "unverified", Start: time.Now().UTC(), Before: before.Head, DirtyBefore: before.Dirty}
 	run.ID = "run-" + run.ID
+	if id != "" {
+		run.ID = id
+	}
 	if err = a.Save(&run); err != nil {
 		return AgentRun{}, nil, err
 	}

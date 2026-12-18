@@ -12,11 +12,17 @@ import (
 )
 
 type field struct {
+	multiple                 bool
+	options                  []choice
 	label, initial, baseline string
 	input                    textarea.Model
 	multi                    bool
 }
 type dialog struct {
+	editor                 *sourceEditor
+	picker                 bool
+	hidden                 func(int) bool
+	changed                func(int) tea.Cmd
 	onKey                  func(string, tea.Msg) bool
 	cancel                 func() tea.Cmd
 	manual                 bool
@@ -79,8 +85,9 @@ func (m *Model) form(title string, labels, values []string, save func([]string) 
 			t.SetHeight(4)
 		}
 		t.SetValue(strings.ReplaceAll(values[i], "\r\n", "\n"))
-		d.fields = append(d.fields, field{strings.TrimPrefix(label, "*"), values[i], t.Value(), t, multi})
+		d.fields = append(d.fields, field{label: strings.TrimPrefix(label, "*"), initial: values[i], baseline: t.Value(), input: t, multi: multi})
 	}
+	d.defaultChoices()
 	d.focus(0)
 	m.modal = d
 }
@@ -129,6 +136,9 @@ func (m *Model) dialogKey(k string, msg tea.Msg) tea.Cmd {
 	if d.wait {
 		return nil
 	}
+	if d.editor != nil {
+		return m.editorKey(k, msg)
+	}
 	if d.onKey != nil && d.onKey(k, msg) {
 		return nil
 	}
@@ -162,6 +172,9 @@ func (m *Model) dialogKey(k string, msg tea.Msg) tea.Cmd {
 	if d.kind == "form" || d.kind == "search" {
 		n := len(d.fields)
 		if d.kind == "form" {
+			if d.idx < n && len(d.fields[d.idx].options) > 0 && k != "tab" && k != "shift+tab" && k != "ctrl+s" {
+				return m.choiceKey(d, k, msg)
+			}
 			if k == "ctrl+s" || k == "enter" && d.idx == n {
 				d.err = ""
 				return d.save(d.values())
@@ -174,7 +187,11 @@ func (m *Model) dialogKey(k string, msg tea.Msg) tea.Cmd {
 				if k == "shift+tab" {
 					step = -1
 				}
-				d.focus((d.idx + step + n + 2) % (n + 2))
+				next := (d.idx + step + n + 2) % (n + 2)
+				for !d.visible(next) {
+					next = (next + step + n + 2) % (n + 2)
+				}
+				d.focus(next)
 				return nil
 			}
 		}
@@ -252,6 +269,11 @@ func wrapped(lines []string, w int) []string {
 }
 func (v *canvas) drawDialog() {
 	d := v.modal
+	if d.editor != nil {
+		v.mouseBounds(4, 2, v.w-4, v.H-4)
+		v.drawEditor()
+		return
+	}
 	w := min(72, v.w)
 	n := w - 4
 	var body, footer []string
@@ -263,7 +285,25 @@ func (v *canvas) drawDialog() {
 	switch d.kind {
 	case "form":
 		for i, p := range d.fields {
-			if i == d.idx {
+			if !d.visible(i) {
+				continue
+			}
+			if len(p.options) > 0 {
+				value := "⚠ " + Safe(p.input.Value())
+				for _, opt := range p.options {
+					if opt.id == p.input.Value() {
+						value = opt.caption
+						break
+					}
+				}
+				if p.multiple {
+					value = Safe(p.input.Value())
+				}
+				if i == d.idx {
+					focus = len(body)
+				}
+				body = append(body, mark(i == d.idx)+p.label+": "+value+" ▾")
+			} else if i == d.idx {
 				focus = len(body)
 				body = append(body, "▶ "+p.label)
 				for _, s := range strings.Split(ansi.Strip(p.input.View()), "\n") {
@@ -316,6 +356,7 @@ func (v *canvas) drawDialog() {
 	lines = append(lines, dash(n))
 	lines = append(lines, footer...)
 	x, y := (v.w-w)/2, 4+max(0, (v.H-8-len(lines)-2)/2)
+	v.mouseBounds(x+4, y-1, n, len(lines)+1)
 	for j := y; j <= y+len(lines)+1; j++ {
 		v.put(j, x-2, spaces(w+4))
 		v.styles[j-1] = nil
@@ -332,7 +373,8 @@ func (v *canvas) drawDialog() {
 	}
 	if active >= 0 && active < size {
 		v.paint(y+1+active, x+2, n, accent, selection, true)
-		if d.kind == "form" && d.idx < len(d.fields) {
+		if d.kind == "form" && d.idx < len(d.fields) && len(d.fields[d.idx].options) == 0 {
+			v.editorBounds(x+6, y+1+active, d.fields[d.idx].input.Width(), min(size-active-1, d.fields[d.idx].input.Height()))
 			v.cursor = d.fields[d.idx].input.Cursor()
 			if v.cursor != nil {
 				v.cursor.X += x + 6
@@ -435,7 +477,13 @@ func (m *Model) attention() {
 	a := reasons(m.C)
 	var lines []string
 	for _, r := range a {
-		lines = append(lines, m.C.Find(r.Project).Title+" · "+r.Short)
+		title := i18n.T("Workspace tasks")
+		if p := m.C.Find(r.Project); p != nil {
+			title = p.Title
+		} else if r.Project != "" {
+			title = r.Project
+		}
+		lines = append(lines, title+" · "+r.Short)
 	}
 	m.menu(i18n.T("[!] Attention"), lines, func(i int) tea.Cmd { m.modal = nil; m.jump(a[i]); return nil })
 	m.modal.describe = func(i int) string {
@@ -449,7 +497,7 @@ func (m *Model) objects(p *Project, b int) {
 	if b == 1 {
 		title = i18n.T("Repositories")
 		for _, r := range p.Active() {
-			lines = append(lines, r.Title+" · "+r.ID+" · "+state(r))
+			lines = append(lines, r.Title+" · "+r.ID+" · "+repoStatus(r))
 			ids = append(ids, r.ID)
 		}
 	} else {

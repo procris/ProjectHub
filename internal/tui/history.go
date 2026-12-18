@@ -13,6 +13,8 @@ func (m *Model) event(p *Project) {
 	}
 	e := a[m.row]
 	switch e.source {
+	case "BATCH":
+		m.batchDetail(e.id)
 	case string(historyLinks):
 		m.openRelationship(p, e.detail)
 	case "COMMAND":
@@ -27,7 +29,7 @@ func (m *Model) event(p *Project) {
 	case "DECISION":
 		m.showDecision(p, e.id)
 	case "GIT":
-		m.details(e.obj, e.detail, e.msg, e.branch, e.at.Local().String())
+		m.gitDetail(e.obj, e.detail, e.msg, e.branch, e.at.Local().String())
 	case "TASK":
 		for _, t := range p.Tasks {
 			if t.ID == e.id {

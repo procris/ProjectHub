@@ -22,6 +22,22 @@ func (m *Model) newDecision(p *Project, task, previous string) {
 		return m.save(d.Doc, &d)
 	})
 	m.modal.prev = old
+	ids := [][]string{{""}, {""}, {""}, {""}}
+	for _, t := range p.Tasks {
+		ids[0] = append(ids[0], t.ID)
+	}
+	for _, r := range p.Active() {
+		ids[1] = append(ids[1], r.ID)
+	}
+	for _, r := range p.Docs() {
+		ids[2] = append(ids[2], r.ID)
+	}
+	for _, d := range p.Decisions {
+		ids[3] = append(ids[3], d.ID)
+	}
+	for i, values := range ids {
+		m.modal.choices(i+5, values...)
+	}
 }
 func (m *Model) showDecision(p *Project, id string) {
 	old := m.modal

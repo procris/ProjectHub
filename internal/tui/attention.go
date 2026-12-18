@@ -5,6 +5,14 @@ import (
 )
 
 func (m *Model) jump(r Reason) {
+	if id, ok := r.Facts["batch_id"].(string); ok {
+		m.batchDetail(id)
+		return
+	}
+	if r.Project == "" && r.Task != "" {
+		m.workspaceTasks(r.Task)
+		return
+	}
 	if id, ok := r.Facts["link_id"].(string); ok {
 		if p := m.C.Find(r.Project); p != nil {
 			m.openRelationship(p, id)

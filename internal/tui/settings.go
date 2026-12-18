@@ -34,6 +34,11 @@ func (m *Model) settings() {
 		view = 1
 	}
 	theme := max(0, slices.Index(themeIDs, cfg.Theme))
+	copyModes := []string{i18n.T("Copy on release"), i18n.T("Manual copy (Ctrl+Y)")}
+	copyMode := 0
+	if cfg.ManualCopy {
+		copyMode = 1
+	}
 	refresh := i18n.T("Off")
 	if cfg.RefreshSeconds != 0 {
 		refresh = f(i18n.T("%d seconds"), cfg.RefreshSeconds)
@@ -46,10 +51,17 @@ func (m *Model) settings() {
 		i18n.T("Machine roots"), i18n.T("Diagnostics"),
 		i18n.T("Notifications"),
 		i18n.T("Document permissions"),
+		i18n.T("Mouse selection") + " · " + copyModes[copyMode],
 	}
 	m.menu(i18n.T("Settings")+" · "+m.app.Machine, items, func(i int) tea.Cmd {
 		parent := m.modal
 		switch i {
+		case 8:
+			m.menu(i18n.T("Mouse selection"), copyModes, func(index int) tea.Cmd {
+				cfg.ManualCopy = index == 1
+				return m.saveSettings(cfg)
+			})
+			m.modal.idx = copyMode
 		case 7:
 			m.permissions()
 			m.modal.prev = parent

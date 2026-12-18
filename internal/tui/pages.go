@@ -90,39 +90,36 @@ func (v *canvas) overview(p *Project) {
 		}
 	}
 	repos, docs, tasks, events := p.Active(), p.Docs(), p.Filter(""), feed(p, historyAll)
-	for b, title := range []string{i18n.T("01 Repositories"), i18n.T("02 Resources"), i18n.T("03 Tasks"), i18n.T("04 Recent events")} {
-		block := b + 1
+	focused := max(1, v.block) - 1
+	visible := max(1, (v.H-4-base+2)/9)
+	top := max(0, overviewBlocks[focused].line-visible+1)
+	if !wide {
+		top = max(0, focused-visible+1)
+	}
+	if wide && top+visible <= overviewBlocks[len(overviewBlocks)-1].line || !wide && top+visible < len(overviewBlocks) {
+		v.put(7, 0, pair(p.Body, i18n.T("↓ Alt+5 Env · g 1–5"), v.w))
+	}
+	for b, desc := range overviewBlocks {
+		block := desc.id
 		x, y := 0, base
 		if wide {
-			if b >= 2 {
-				x = w + 2
-			}
-			y += 9 * (b % 2)
-			if base+16 > v.H-4 && v.block > 0 && v.block%2 == 0 {
-				y -= 9
-			}
+			x = desc.col * (w + 2)
+			y += 9 * (desc.line - top)
 		} else {
-			y += 9 * (block - max(1, v.block))
+			y += 9 * (b - top)
 		}
 		if y < base || y+7 > v.H-4 {
 			continue
 		}
 		lines := make([]string, 6)
 		n := w - 4
-		count := []int{len(repos), len(docs), len(tasks), len(events)}[b]
-		if b != 3 {
-			title += f(" · %d", count)
-		}
+		count := len(desc.ids(p))
+		title := desc.header(count, w)
 		switch block {
 		case 1:
 			for i, r := range repos[:min(3, count)] {
-				s := state(r)
-				if r.Current() {
-					s = "✓ " + r.Last.Version
-				} else if r.State == "pending" {
-					s = "↑ " + Commits(r.Count)
-				}
-				lines[i] = pair("◆ "+fit(r.Title, 11)+r.Local(), s, n)
+				s := repoStatus(r)
+				lines[i] = "◆ " + fit(r.Title, min(14, n/3)) + " · " + s
 			}
 			if count > 0 {
 				lines[3] = dash(n)
@@ -173,6 +170,11 @@ func (v *canvas) overview(p *Project) {
 				}
 			}
 			lines[4] = i18n.T("[7] Full history →")
+		case 5:
+			for i, e := range p.Endpoints[:min(count, 3)] {
+				lines[i] = v.envLine(e)
+			}
+			lines[4] = i18n.T("All endpoints →")
 		}
 		if count == 0 && block != 4 {
 			lines[0] = i18n.T("[N] Add")
@@ -181,7 +183,7 @@ func (v *canvas) overview(p *Project) {
 		if v.block == block {
 			color = accent
 			row := v.row
-			if row >= min(3, count) && (block == 3 || block == 1 && count > 3 || block == 2 && count > 3 || block == 4 && row == min(count, 4)) {
+			if row == min(desc.limit, count) && (desc.alwaysMore || count > desc.limit) {
 				row = 4
 			}
 			v.paint(y+1+row, x+2, n, text, selection, false)
@@ -190,6 +192,9 @@ func (v *canvas) overview(p *Project) {
 			}
 		}
 		v.frame(x, y, w, title, lines, color)
+		v.click(x, y, w, 1, "heading", 0, block)
+		aw := width(i18n.T(desc.action))
+		v.click(x+w-3-aw, y, aw, 1, "header-action", 0, block)
 		for i, s := range lines {
 			if s != "" && s != dash(n) {
 				if block != 1 || i != 4 || count > 3 {

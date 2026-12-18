@@ -8,7 +8,7 @@ phub --home /absolute/current import backlog --source /absolute/backlog --destin
 
 This command previews only. Omit `--json` for the local report. Exit 0 means the plan can be reviewed, 1 means outstanding findings and 2 means invalid input or a fatal error. Field warnings are counted separately from record outcomes. JSON includes relative filenames, native IDs, hashes, field dispositions and counts. Keep reports private.
 
-In the current home choose **X → Import Backlog.md**. Enter the two paths. Use **Ctrl+S** to preview. Scroll through mappings, hashes and warnings. **Esc** returns to the form. Add decisions one per line as needed:
+In the current home choose **X → Import tasks from Backlog.md…**. Review the explanation and select Continue. Enter the two paths. Use **Ctrl+S** to preview. Scroll through mappings, hashes and warnings. **Esc** returns to the form. Use Ctrl+M for a mapping or add decisions one per line as needed:
 
 ```text
 Ready=review

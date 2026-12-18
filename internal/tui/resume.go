@@ -89,6 +89,8 @@ func (m *Model) resumeMenu(r application.ResumeReport) {
 func (m *Model) resumeOpen(p *Project, x application.ResumeItem) {
 	prev := m.modal
 	switch x.Kind {
+	case "batch":
+		m.batchDetail(x.ID)
 	case "command", "transfer":
 		if m.app.Commands != nil {
 			m.showCommand(x.ID)

@@ -18,12 +18,7 @@ func (m *Model) handoff(p *Project, t *Task) {
 		}
 	}
 	if t == nil {
-		tasks := p.Filter("all")
-		var names []string
-		for _, q := range tasks {
-			names = append(names, q.Title+" · "+q.ID)
-		}
-		m.menu(i18n.T("Choose a task"), names, func(i int) tea.Cmd { m.modal = nil; m.handoff(p, &tasks[i]); return nil })
+		m.pickAgentTask(p)
 		return
 	}
 	m.goPage(p, "4", 0)

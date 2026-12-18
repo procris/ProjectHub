@@ -39,8 +39,22 @@ func (m *Model) open(addr string) tea.Cmd {
 	return m.async(func() error { return platform.Open(m.ctx, addr, nil) }, func() tea.Cmd { m.modal = nil; return m.scan() })
 }
 func (m *Model) repoDetail(p *Project, r Repo) {
-	lines := []string{r.ID + " · " + r.Dir, r.Path, "HEAD " + r.Branch + " " + r.Head, i18n.T("Local ") + r.Ref + " " + r.Tip, state(r) + " · " + r.Release.Target + " · " + r.Release.Criterion,
-		f(i18n.T("staged %d · unstaged %d · untracked %d"), r.Staged, r.Unstaged, r.Untracked), i18n.T("Checked ") + m.C.Checked.Local().Format(time.RFC3339), r.Last.SHA + " → " + r.Tip, Commits(r.Count) + " · " + i18n.Count(r.Files, "file", "files")}
+	lines := []string{gitStatus(r), worktreeStatus(r), releaseStatus(r)}
+	if r.Problem != "" {
+		lines = append(lines, r.Problem)
+	}
+	tip := r.Prefix(r.Tip)
+	if tip == "" {
+		tip = i18n.T("Unavailable")
+	}
+	lines = append(lines, "HEAD "+r.Branch+" "+r.Prefix(r.Head), i18n.T("Release ref")+" "+r.Ref+" "+tip,
+		r.ID+" · "+r.Dir, r.Path, i18n.T("Checked ")+m.C.Checked.Local().Format(time.RFC3339))
+	if r.Release.Enabled {
+		lines = append(lines, r.Release.Target+" · "+r.Release.Criterion)
+		if r.Problem == "" && SHA(r.Last.SHA) && SHA(r.Tip) {
+			lines = append(lines, r.Prefix(r.Last.SHA)+" → "+tip, Commits(r.Count)+" · "+i18n.Count(r.Files, "file", "files"))
+		}
+	}
 	if r.Head != r.Tip && SHA(r.Head) && SHA(r.Tip) {
 		lines = append(lines, i18n.T("Current HEAD differs from local ")+r.Local()+i18n.T(". Only the tracked branch is compared for releases."))
 	}
@@ -53,8 +67,15 @@ func (m *Model) repoDetail(p *Project, r Repo) {
 			lines = append(lines, change.Kind+" "+change.Old+" → "+change.Path)
 		}
 	}
+	rev, branch := r.Tip, r.Local()
+	if !SHA(rev) {
+		rev, branch = r.Head, r.Branch
+	}
+	if len(r.Log) > 0 {
+		lines = append(lines, i18n.T("History ")+branch)
+	}
 	for _, c := range r.Log {
-		lines = append(lines, c.SHA+" "+c.Title)
+		lines = append(lines, r.Prefix(c.SHA)+" "+c.Title)
 	}
 	m.details(r.Title, lines...)
 	m.modal.hint = i18n.T("O Folder · E Edit · D Unlink · L All commits")
@@ -62,14 +83,10 @@ func (m *Model) repoDetail(p *Project, r Repo) {
 		var log []Commit
 		return m.async(func() error {
 			var e error
-			log, e = gitcli.History(m.ctx, r.Dir, r.Tip)
+			log, e = gitcli.History(m.ctx, r.Dir, rev)
 			return e
 		}, func() tea.Cmd {
-			var a []string
-			for _, c := range log {
-				a = append(a, c.SHA+" "+c.Title)
-			}
-			m.details(i18n.T("History ")+r.Local(), a...)
+			m.gitHistory(i18n.T("History ")+branch, log)
 			return nil
 		})
 	}}
@@ -125,14 +142,15 @@ func (m *Model) taskDetail(p *Project, t Task) {
 	}
 }
 func (m *Model) helpDialog() {
-	lines := []string{"ProjectHub 0.6.0 · " + m.app.Home + i18n.T(" · machine ") + m.app.Machine, i18n.T("! Attention · T Theme · Esc Back · Ctrl+R Refresh"), i18n.T("↑↓ Select · Home/End · PgUp/PgDn · Enter Open"), i18n.T("Ctrl+P / : Commands")}
+	lines := []string{"ProjectHub 0.7.0 · " + m.app.Home + i18n.T(" · machine ") + m.app.Machine, i18n.T("! Attention · T Theme · Esc Back · Ctrl+R Refresh"), i18n.T("↑↓ Select · Home/End · PgUp/PgDn · Enter Open"), i18n.T("Ctrl+P / : Commands"), i18n.T("Ctrl+Y Copy · Ctrl+N Native selection")}
 	if m.project == "" {
-		lines = append(lines, i18n.T("X Actions · W Why matched? · U Resume project"), i18n.T("F Stack and text filters · J New from projects"))
+		lines = append(lines, i18n.T("Shift+W Workspace tasks · V Select projects · X Batches"), i18n.T("X Actions · w Why matched? · U Resume project"), i18n.T("F Stack and text filters · J New from projects"))
 	}
 	if m.project == "" {
 		lines = append(lines, i18n.T("X → Discover projects · Document permissions · Import Backlog.md"))
 	}
 	if m.page == "" || m.page == "1" {
+		lines = append(lines, i18n.T("Overview: Alt+1–5 or g then 1–5 · Tab / Shift+Tab"))
 		lines = append(lines, i18n.T("[I] Inbox"))
 	}
 	if m.project == "" {

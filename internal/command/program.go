@@ -1,10 +1,13 @@
 package command
 
 import (
+	"context"
 	"crypto/sha256"
 	"errors"
 	"fmt"
 	. "github.com/procris/ProjectHub/internal/domain"
+	"github.com/procris/ProjectHub/internal/gitcli"
+	"github.com/procris/ProjectHub/internal/platform"
 	"io"
 	"os"
 	"os/exec"
@@ -20,6 +23,8 @@ type Invocation struct {
 	Key, Exe, Script, Dir, Hash string
 	Allow                       []string
 	Display                     []string `json:"-"`
+	ExeHash, ScriptHash         string   `json:"-"`
+	worktree, common            string
 	args                        []string
 	env                         []string
 	timeout                     int
@@ -67,17 +72,88 @@ func binary(name, root string) (string, error) {
 	}
 	return path, nil
 }
-func resolve(e Entry, p *Project, t Participant, q Request, home string) (Invocation, error) {
+func programName(path string) string {
+	return strings.TrimSuffix(strings.ToLower(filepath.Base(path)), ".exe")
+}
+
+func interpreter(name string) bool {
+	return slices.Contains([]string{"sh", "bash", "dash", "zsh", "ksh", "fish", "node", "nodejs", "ruby", "perl", "pwsh", "powershell", "php", "lua"}, name) || strings.HasPrefix(name, "python")
+}
+
+func literalScript(arg string) bool {
+	return filepath.IsLocal(arg) && !strings.HasPrefix(arg, "-") && !strings.HasPrefix(arg, "+") && !strings.Contains(arg, "${") &&
+		!slices.Contains(strings.Split(filepath.ToSlash(arg), "/"), "..")
+}
+
+func customDir(d Definition, repo string, roots map[string]string) (string, error) {
+	base, rel := repo, d.CwdPath
+	if d.mapped() {
+		key, sub, _ := strings.Cut(strings.TrimPrefix(rel, "root://"), "/")
+		base, rel = roots[key], sub
+	}
+	bad := errors.New("INVALID_CWD")
+	if !d.validCwd() || !filepath.IsAbs(base) || filepath.Clean(base) != base {
+		return "", bad
+	}
+	path := filepath.Join(base, rel)
+	input := path
+	if d.mapped() {
+		input = d.CwdPath
+	}
+	dir, err := platform.Resolve(input, roots)
+	if err != nil || dir != path || !directory(dir) || Safe(dir) != dir {
+		return "", bad
+	}
+	return dir, nil
+}
+
+// A subdirectory has no .git marker for lease.Acquire to inspect. Pin the
+// enclosing worktree and common directory so a linked checkout also conflicts.
+func (v *Invocation) bindGit(ctx context.Context) error {
+	for dir := v.Dir; ; dir = filepath.Dir(dir) {
+		if _, err := os.Lstat(filepath.Join(dir, ".git")); err == nil {
+			common, err := gitcli.Evidence(ctx, dir, "common")
+			if err != nil || !filepath.IsAbs(common) {
+				return errors.New("INVALID_GIT_ROOT")
+			}
+			v.worktree = dir
+			v.common, err = filepath.EvalSymlinks(common)
+			if err != nil || !directory(v.common) {
+				return errors.New("INVALID_GIT_ROOT")
+			}
+			return nil
+		} else if !os.IsNotExist(err) {
+			return errors.New("INVALID_GIT_ROOT")
+		}
+		if filepath.Dir(dir) == dir {
+			return nil
+		}
+	}
+}
+
+func resolve(ctx context.Context, e Entry, p *Project, t Participant, q Request, home string, roots map[string]string) (Invocation, error) {
 	d := e.Def
 	v := Invocation{Key: e.Key, Dir: t.Root, Allow: d.Env, timeout: d.Timeout, env: []string{}}
 	if d.Cwd == "workspace" {
 		v.Dir, _ = filepath.EvalSymlinks(home)
+	} else if d.Cwd == "custom" {
+		dir, err := customDir(d, t.Root, roots)
+		if err != nil {
+			return v, err
+		}
+		v.Dir = dir
+		if err := v.bindGit(ctx); err != nil {
+			return v, err
+		}
 	}
 	path, err := binary(d.Program.Program, t.Root)
 	if err != nil {
 		return v, err
 	}
 	v.Exe = path
+	if d.Cwd == "custom" && !filepath.IsAbs(d.Program.Program) && (inside(v.Dir, path) || v.worktree != "" && inside(v.worktree, path)) {
+		return v, errors.New("PROGRAM_UNAVAILABLE")
+	}
 	hash, err := fileHash(path)
 	if err != nil {
 		return v, errors.New("INVALID_EXECUTABLE")
@@ -92,7 +168,7 @@ func resolve(e Entry, p *Project, t Participant, q Request, home string) (Invoca
 		input["release.criterion"] = b.Criterion
 		input["release.expected_sha"] = b.SHA
 	}
-	if d.Cwd == "repo" {
+	if d.Cwd == "repo" || d.Cwd == "custom" && (!d.mapped() || e.Repo != "" || len(q.Repos) != 0 || q.Name != e.Key) {
 		input["repo.id"] = t.ID
 		input["repo.path"] = t.Root
 	}
@@ -113,17 +189,23 @@ func resolve(e Entry, p *Project, t Participant, q Request, home string) (Invoca
 		}
 		v.args = append(v.args, a)
 	}
-	name := strings.TrimSuffix(strings.ToLower(filepath.Base(path)), ".exe")
+	name := programName(path)
+	if programName(d.Program.Program) == "bash" && name != "bash" {
+		return v, errors.New("BASH_UNAVAILABLE")
+	}
 	if name == "cmd" || name == "env" || name == "busybox" {
 		return v, errors.New("UNSAFE_INTERPRETER")
 	}
 	scriptHash := ""
-	if slices.Contains([]string{"sh", "bash", "dash", "zsh", "ksh", "fish", "node", "nodejs", "ruby", "perl", "pwsh", "powershell", "php", "lua"}, name) || strings.HasPrefix(name, "python") {
-		if len(v.args) == 0 || strings.HasPrefix(v.args[0], "-") || strings.Contains(d.Args[0], "${") || !filepath.IsLocal(v.args[0]) {
+	if interpreter(name) {
+		if len(v.args) == 0 || !literalScript(d.Args[0]) {
 			return v, errors.New("EXPLICIT_SCRIPT_REQUIRED")
 		}
 		v.Script, err = filepath.EvalSymlinks(filepath.Join(v.Dir, v.args[0]))
-		if err != nil || !inside(v.Dir, v.Script) {
+		if err != nil || !inside(v.Dir, v.Script) || d.Cwd == "custom" && v.Script != filepath.Join(v.Dir, v.args[0]) {
+			return v, errors.New("INVALID_SCRIPT")
+		}
+		if info, err := os.Stat(v.Script); err != nil || !info.Mode().IsRegular() {
 			return v, errors.New("INVALID_SCRIPT")
 		}
 		scriptHash, err = fileHash(v.Script)
@@ -161,5 +243,9 @@ func resolve(e Entry, p *Project, t Participant, q Request, home string) (Invoca
 		v.Display = append(v.Display, value)
 	}
 	v.Hash = fingerprint([]any{e.Hash, runtime.GOOS, v.Dir, path, hash, v.Script, scriptHash, v.args, v.env, q.Project, q.Task})
+	v.ExeHash, v.ScriptHash = hash, scriptHash
+	if d.Cwd == "custom" {
+		v.Hash = fingerprint([]string{v.Hash, t.ID, t.Root, d.CwdPath, v.worktree, v.common})
+	}
 	return v, nil
 }

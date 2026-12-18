@@ -137,7 +137,11 @@ func TestUI05And06(t *testing.T) {
 	press(m, "esc", "tab", "enter")
 	size(m, 120, 36)
 	press(m, "tab")
-	click := func(x, y int) { m.View(); m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft}) }
+	click := func(x, y int) {
+		m.View()
+		m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
+		m.Update(tea.MouseReleaseMsg{X: x, Y: y, Button: tea.MouseLeft})
+	}
 	click(45, 10)
 	if m.project != "project-1" {
 		t.Fatal(m.position)

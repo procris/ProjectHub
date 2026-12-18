@@ -181,7 +181,12 @@ func (s *Service) Plan(ctx context.Context, q Request) (Plan, error) {
 		}
 		ids = []string{e.Repo}
 	}
-	if workspace {
+	if d.mapped() && len(ids) == 0 {
+		ids = []string{"custom"}
+	} else if d.Cwd == "custom" && len(ids) != 1 {
+		p.Blockers = append(p.Blockers, "SELECT_REPOSITORY")
+		return p, nil
+	} else if workspace {
 		if len(ids) > 0 {
 			return p, errors.New("INVALID_TARGET")
 		}
@@ -224,6 +229,8 @@ func (s *Service) Plan(ctx context.Context, q Request) (Plan, error) {
 		r := project.Repo(id)
 		if workspace {
 			r = &Repo{ID: id, Title: id, Path: s.Store.Home}
+		} else if d.mapped() && e.Repo == "" && len(q.Repos) == 0 {
+			r = &Repo{ID: id, Title: id, Path: d.CwdPath}
 		}
 		if r == nil || r.Inactive || !ID(id) {
 			return p, errors.New("INVALID_TARGET")
@@ -286,7 +293,15 @@ func (s *Service) Plan(ctx context.Context, q Request) (Plan, error) {
 				p.Blockers = append(p.Blockers, id+":INVALID_REFERENCE")
 				continue
 			}
-			call, err := resolve(pr, project, t, q, s.Store.Home)
+			if pr.Def.mapped() && len(ids) > 1 {
+				p.Blockers = append(p.Blockers, id+":AMBIGUOUS_CWD")
+				continue
+			}
+			if pr.Def.Cwd == "custom" && !pr.Def.mapped() && len(q.Repos) == 0 && e.Repo == "" && pr.Repo == "" {
+				p.Blockers = append(p.Blockers, id+":SELECT_REPOSITORY")
+				continue
+			}
+			call, err := resolve(ctx, pr, project, t, p.Request, s.Store.Home, c.Machine.Roots)
 			if err != nil {
 				p.Blockers = append(p.Blockers, id+":"+err.Error())
 				continue
@@ -359,6 +374,12 @@ func (p Plan) Lines() []string {
 		}
 		for _, v := range t.Programs {
 			lines = append(lines, v.Stage+" · "+v.Key+" · "+v.Dir, v.Exe+" "+fmt.Sprintf("%q", v.Display), v.Script+" · "+strings.Join(v.Allow, ", "))
+			if v.ExeHash != "" {
+				lines = append(lines, v.Exe+" · SHA-256 "+v.ExeHash)
+			}
+			if v.ScriptHash != "" {
+				lines = append(lines, v.Script+" · SHA-256 "+v.ScriptHash)
+			}
 		}
 	}
 	return lines

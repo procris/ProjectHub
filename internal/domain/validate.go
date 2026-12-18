@@ -50,6 +50,18 @@ func Validate(d Doc, value any) error {
 	}
 	bad := errors.New(i18n.T("Check required fields for ") + d.Kind)
 	switch v := value.(type) {
+	case *Batch:
+		if !v.Valid() {
+			return bad
+		}
+	case *BatchEvent:
+		if !v.Valid() {
+			return bad
+		}
+	case *Environment:
+		if d.Kind != "environment" || !v.Valid() {
+			return bad
+		}
 	case *Starter:
 		if d.Kind != "starter" || !v.Valid() {
 			return bad
@@ -157,7 +169,18 @@ func Validate(d Doc, value any) error {
 		if d.Kind != "transition" || !ID(v.Project) || !ID(v.Task) || !ID(v.Actor) || v.Recorded.IsZero() || v.From == v.To || !one(v.From, "idea todo doing review done archived") || !one(v.To, "idea todo doing review done archived") {
 			return bad
 		}
+	case *WorkspaceTask:
+		if d.Kind != "workspace_task" || !v.valid() {
+			return bad
+		}
+	case *WorkspaceChange:
+		if d.Kind != "workspace_change" || !ID(v.Task) || !ID(v.Actor) || v.Recorded.IsZero() || len(v.Fields) == 0 || !one(v.To, "idea todo doing review done archived") || v.From != "" && !one(v.From, "idea todo doing review done archived") {
+			return bad
+		}
 	case *Task:
+		if v.Batch != "" && !ID(v.Batch) {
+			return bad
+		}
 		if d.Kind != "task" || !ID(v.Project) || strings.TrimSpace(v.Title) == "" || !one(v.Status, "idea todo doing review done archived") || !one(v.Priority, "low normal high") || v.Created.IsZero() || v.Updated.IsZero() {
 			return bad
 		}

@@ -1,4 +1,4 @@
-# ProjectHub 0.6.0
+# ProjectHub 0.7.0
 
 ProjectHub is a local catalog of projects, resources, tasks and actual releases. The TUI and CLI use the same Markdown files and default to English. Use a terminal at least 80×24, or 120×36 for a three-column grid. Building requires the Go version in `go.mod`. Repository checks require Git on PATH. The application builds without CGO.
 
@@ -11,11 +11,20 @@ go build ./cmd/phub
 
 In Windows Terminal use `.\phub.exe` and Windows paths. Without `--home`, ProjectHub uses `PHUB_HOME`, then `~/.projecthub`. If you skip `init`, press Tab and Enter to confirm creation at startup. Press N to add the first project to the empty workspace. Keep it separate from linked working trees. You can safely repeat `init`.
 
+## Everyday controls, workspace tasks and batches
+
+* **Alt+1–5** or **g**, then **1–5**, focuses Repositories, Resources, Tasks, Recent events or Env in Overview. Click a heading to focus or its action to add an item or open History. Plain digits still open tabs. Use Enter or Space on a choice, arrows to browse, Enter to accept and Esc to go back.
+* Drag across visible text to copy. **Ctrl+Y** retries, **Esc** clears and **Ctrl+N** switches to native terminal selection and back. Settings also offers manual copy. **4** offers a task handoff or a task-free OpenCode session in a reviewed repository.
+* **Shift+W** opens workspace tasks even before the first project exists. **V** selects projects; **Space** toggles a row, **P** selects the page and **A** all matches. Review with Enter, then Ctrl+S. Choose task distribution, sequential agent work or a workspace command. Reopen saved work with **X → Batches**. Every project requires an explicit continuation.
+* **6 → N** opens the [command builder](docs/commands.md). **Ctrl+E** opens Markdown. **Alt+5 → N** adds a private endpoint. SSH checks require explicit confirmation and a verified host key.
+
+See [workspace tasks, batches and SSH](docs/workspace-batches.md), [v0.7 verification](docs/v0.7-verification.md) and the [pending owner checklist](docs/review-after-v0.7.md).
+
 ## Discovery, stack search and return to work
 
-Press **/** to search or **F → Stack and text filters** to build a query. Use **W** to inspect the module, declaration and version behind a match. **R** refreshes local evidence. **U** opens unfinished work for the selected project.
+Press **/** to search or **F → Stack and text filters** to build a query. Use lowercase **w** to inspect the module, declaration and version behind a match. **R** refreshes local evidence. **U** opens unfinished work for the selected project.
 
-Open **X → Discover projects** after configuring local roots in Settings. Review the candidates, group repositories or attach them to a project, then confirm. Document content is searchable only after you grant access in **Settings → Document permissions**. **X → Import Backlog.md** previews a conversion into a separate home.
+Open **X → Discover projects** after configuring local roots in Settings. Review the candidates, group repositories or attach them to a project, then confirm. Document content is searchable only after you grant access in **Settings → Document permissions**. **X → Import tasks from Backlog.md…** previews a conversion into a separate home.
 
 ```sh
 phub search 'lang:python' --json
@@ -26,7 +35,7 @@ phub resume --project shop --json
 phub import backlog --source /absolute/backlog --destination /absolute/new-home --json
 ```
 
-Replace the example IDs and paths with your own. These commands are read-only. Confirm discovery and import in the TUI. See [search, privacy and discovery](docs/discovery.md), [Backlog import](docs/backlog-import.md), [v0.6 verification](docs/v0.6-verification.md) and the [pending owner checklist](docs/review-after-v0.6.md).
+Replace the example IDs and paths with your own. These commands are read-only. Confirm discovery and import in the TUI. See [search, privacy and discovery](docs/discovery.md) and [Backlog import](docs/backlog-import.md).
 
 ## Relationships and reuse
 

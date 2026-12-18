@@ -269,6 +269,39 @@ func (m *Model) linkForm(p *Project, l Link, repin bool, accept func(Link) tea.C
 	})
 	m.modal.hint = i18n.T("Ctrl+G Source   Ctrl+T Custom type   Ctrl+S Review")
 	d := m.modal
+	d.choices(4, "design_system", "stack", "authentication", "library", "template", "api_contract", "custom")
+	d.choices(5, "track", "snapshot", "reference")
+	d.choices(6, "", "branch", "release", "resource")
+	d.choices(10, "", "deploy", "package", "tag")
+	d.choices(14, "", "pending", "reviewed", "applied")
+	var sources, targets []string
+	for _, q := range m.C.Projects {
+		if q.ID != p.ID {
+			sources = append(sources, q.ID)
+		}
+	}
+	for _, r := range p.Active() {
+		targets = append(targets, r.ID)
+	}
+	d.choices(0, sources...)
+	d.choices(3, append([]string{""}, targets...)...)
+	d.changed = func(i int) tea.Cmd {
+		if i == 0 {
+			repos, docs := []string{""}, []string{""}
+			if src := m.C.Find(d.fields[0].input.Value()); src != nil {
+				for _, r := range src.Active() {
+					repos = append(repos, r.ID)
+				}
+				for _, r := range src.Docs() {
+					docs = append(docs, r.ID)
+				}
+			}
+			d.choices(1, repos...)
+			d.choices(2, docs...)
+		}
+		return nil
+	}
+	d.changed(0)
 	d.actions["ctrl+g"] = func() tea.Cmd {
 		var choices []string
 		for _, q := range m.C.Projects {
@@ -276,7 +309,7 @@ func (m *Model) linkForm(p *Project, l Link, repin bool, accept func(Link) tea.C
 				choices = append(choices, q.ID)
 			}
 		}
-		m.menu(i18n.T("Source project ID"), choices, func(i int) tea.Cmd { d.fields[0].input.SetValue(choices[i]); m.modal = d; return nil })
+		m.menu(i18n.T("Source project ID"), choices, func(i int) tea.Cmd { d.fields[0].input.SetValue(choices[i]); m.modal = d; return d.changed(0) })
 		m.modal.prev = d
 		return nil
 	}

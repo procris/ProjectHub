@@ -128,11 +128,20 @@ func resumeEvents(p *Project, visit func(ResumeItem)) time.Time {
 	for _, r := range p.Runs {
 		event(cmp.Or(r.End, r.Start), ResumeItem{Kind: "run", ID: r.ID, State: r.Status, Text: r.Tool + " · " + r.Status})
 	}
+	var commits []Commit
+	for _, r := range p.Active() {
+		commits = append(commits, r.Log...)
+		commits = append(commits, Commit{SHA: r.Last.SHA, Abbrev: r.BaseAbbrev})
+	}
+	for _, e := range p.Events {
+		commits = append(commits, Commit{SHA: e.SHA})
+	}
+	prefixes := GitPrefixes(commits)
 	for _, e := range p.Events {
 		if r := p.Repo(e.Repo); r != nil && r.Inactive {
 			continue
 		}
-		event(cmp.Or(e.Recorded, e.Released), ResumeItem{Kind: "release", ID: e.ID, Repo: e.Repo, State: e.Kind, Text: e.Repo + " · " + e.Version + " · " + Short(e.SHA)})
+		event(cmp.Or(e.Recorded, e.Released), ResumeItem{Kind: "release", ID: e.ID, Repo: e.Repo, State: e.Kind, Text: e.Repo + " · " + e.Version + " · " + prefixes[e.SHA]})
 	}
 	for _, v := range p.Campaigns {
 		x := ResumeItem{Kind: "campaign", ID: v.Plan.ID, Text: v.Summary()}
@@ -157,7 +166,7 @@ func resumeEvents(p *Project, visit func(ResumeItem)) time.Time {
 			continue
 		}
 		for _, c := range r.Log {
-			event(c.At, ResumeItem{Kind: "commit", ID: c.SHA, Repo: r.ID, Text: r.Title + " · " + Short(c.SHA) + " " + c.Title})
+			event(c.At, ResumeItem{Kind: "commit", ID: c.SHA, Repo: r.ID, Text: prefixes[c.SHA] + " " + c.Title + " · " + r.Title})
 		}
 	}
 	return last
@@ -213,6 +222,13 @@ func BuildResume(p *Project, now time.Time, partial bool) ResumeReport {
 			best = x
 		}
 		s.Items = append(s.Items, x)
+	}
+	for _, b := range p.Batches {
+		for _, it := range b.Items {
+			if it.Project == p.ID {
+				action(&work, ResumeItem{Kind: "batch", ID: b.ID, State: it.State, At: resumeTime(b.Created), Text: i18n.T("Batches") + " · " + b.Action + " · " + it.State})
+			}
+		}
 	}
 	for _, c := range p.Commands {
 		if c.State == "succeeded" || c.State == "finished_local" || c.State == "skipped" {
@@ -332,7 +348,10 @@ func (x ResumeItem) Label() string {
 	if x.Kind == "manual" || x.Kind == "empty" {
 		return Safe(x.Text)
 	}
-	label := i18n.T(x.Kind) + " · " + Safe(x.Text) + " · " + x.ID
+	label := i18n.T(x.Kind) + " · " + Safe(x.Text)
+	if x.Kind != "commit" {
+		label += " · " + x.ID
+	}
 	if x.Item != "" {
 		label += "/" + x.Item
 	}

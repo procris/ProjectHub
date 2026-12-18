@@ -31,7 +31,12 @@ func (m *Model) discoveryForm() {
 			return func() { m.discoveryChoices(plan, m.modal, map[string]application.Registration{}, 0) }, e
 		})
 	})
-	m.modal.hint = strings.Join(roots, ", ")
+	m.modal.multiChoices(0, roots)
+	var depths []string
+	for i := 1; i <= portfolio.Defaults().Depth; i++ {
+		depths = append(depths, strconv.Itoa(i))
+	}
+	m.modal.choices(1, depths...)
 }
 
 func (m *Model) discoveryChoices(plan application.Discovery, parent *dialog, selected map[string]application.Registration, idx int) {

@@ -17,10 +17,12 @@ import (
 )
 
 func help() string {
-	return "ProjectHub v0.6.0 · phub [--home DIR] [" + i18n.T("command") + "]\n" +
+	return "ProjectHub v0.7.0 · phub [--home DIR] [" + i18n.T("command") + "]\n" +
 		i18n.T("No command: interactive workspace. PHUB_HOME or ~/.projecthub.") +
 		"\ninit   " + i18n.T("Create workspace") + "\ndoctor " + i18n.T("Diagnostics") + `
 idea [--project ID] TITLE
+batch list --json
+batch show BATCH_ID --json
 command list|history --project ID [--json]
 command plan|run NAME --project ID [--repo ID] [--task ID] [--dry-run] [--message TEXT] [--json]
 command show|resume RUN_ID [--json]
@@ -80,6 +82,32 @@ func RunInput(ctx context.Context, args []string, in io.Reader, terminal bool, o
 		return 0
 	}
 	cmd, args := args[0], args[1:]
+	if cmd == "batch" {
+		if _, err := a.ReadOnly(); err != nil {
+			return fail(err)
+		}
+		var data any
+		switch {
+		case len(args) == 2 && args[0] == "list" && args[1] == "--json":
+			views, err := a.Batches()
+			if err != nil {
+				return fail(err)
+			}
+			data = map[string]any{"schema": 1, "batches": views}
+		case len(args) == 3 && args[0] == "show" && args[2] == "--json":
+			v, err := a.Batch(args[1])
+			if err != nil {
+				return fail(err)
+			}
+			data = v
+		default:
+			return fail("batch list | show BATCH_ID --json")
+		}
+		if err := json.NewEncoder(out).Encode(data); err != nil {
+			return fail(err)
+		}
+		return 0
+	}
 	if cmd == "search" {
 		return searchCLI(ctx, a, args, out, stderr)
 	}

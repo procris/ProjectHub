@@ -3,6 +3,7 @@ package tui
 import (
 	tea "charm.land/bubbletea/v2"
 	"context"
+	"github.com/procris/ProjectHub/internal/application"
 	"github.com/procris/ProjectHub/internal/command"
 	. "github.com/procris/ProjectHub/internal/domain"
 	"github.com/procris/ProjectHub/internal/i18n"
@@ -155,24 +156,7 @@ func (m *Model) commandKey(p *Project, k string) tea.Cmd {
 	return nil
 }
 func (m *Model) editCommand(p *Project, e command.Entry) {
-	id, scope := e.Def.ID, e.Def.Scope
-	if e.Key != "" {
-		parts := strings.Split(e.Key, "/")
-		id = parts[len(parts)-1]
-		scope = parts[0]
-	}
-	if e.Key == "" {
-		scope = "project"
-		e.Text = "---\nschema: 1\nkind: command\nid: verify\ntitle: Verify\nscope: project\nexecutor: process\ncwd: repo\nprogram: go\nargs: [test, ./...]\ntimeout_seconds: 300\nenv_allow: []\n---\n"
-		id = "verify"
-	}
-	m.form(i18n.T("Command definition"), []string{"ID", i18n.T("Scope: workspace project repo"), i18n.T("Repository ID"), "*Markdown"}, []string{id, scope, e.Repo, e.Text}, func(s []string) tea.Cmd {
-		text := s[3]
-		if strings.HasPrefix(e.Text, "---\r\n") {
-			text = strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\n", "\r\n")
-		}
-		return m.write(func() error { return m.app.Commands.Save(p.ID, s[2], s[0], s[1], text, e.Hash) })
-	})
+	m.commandBuilder(p, e)
 }
 func (m *Model) preview(q command.Request, parent *dialog) {
 	plan, err := m.app.Commands.Plan(m.ctx, q)
@@ -293,6 +277,7 @@ func (m *Model) showCommand(id string) {
 }
 
 type commandJob struct {
+	batch   string
 	cancel  context.CancelFunc
 	screen  *dialog
 	updates chan commandUpdate
@@ -301,6 +286,7 @@ type commandJob struct {
 	last    command.Progress
 }
 type commandUpdate struct {
+	batchErr error
 	job      *commandJob
 	review   *command.Review
 	answer   chan bool
@@ -317,6 +303,9 @@ func (j *commandJob) wait() tea.Msg {
 	}
 }
 func (m *Model) startCommand(p command.Plan, id, message string) tea.Cmd {
+	return m.startJob(p, id, message, nil)
+}
+func (m *Model) startJob(p command.Plan, id, message string, b *BatchView) tea.Cmd {
 	if m.job != nil {
 		return nil
 	}
@@ -324,6 +313,13 @@ func (m *Model) startCommand(p command.Plan, id, message string) tea.Cmd {
 	m.details(i18n.T("Commands"), i18n.T("Working…"))
 	j := &commandJob{cancel: cancel, screen: m.modal, updates: make(chan commandUpdate, 8), start: time.Now(), states: map[string]string{}}
 	m.job = j
+	if b != nil {
+		j.batch = b.ID
+	}
+	app, agent := m.app, m.agent
+	if agent == nil {
+		agent = application.OpenCode{}
+	}
 	s := m.app.Commands
 	return func() tea.Msg {
 		go func() {
@@ -344,6 +340,11 @@ func (m *Model) startCommand(p command.Plan, id, message string) tea.Cmd {
 				}
 			}
 			var result command.Result
+			if b != nil {
+				err := app.BatchStep(ctx, *b, message, agent, approve, progress)
+				j.updates <- commandUpdate{job: j, result: &result, batchErr: err}
+				return
+			}
 			if id == "" {
 				result = s.Execute(ctx, p, approve, progress)
 			} else {
@@ -368,6 +369,13 @@ func (m *Model) commandUpdate(u commandUpdate) tea.Cmd {
 		m.job = nil
 		m.modal = nil
 		m.deferred = nil
+		if j.batch != "" {
+			m.batchDetail(j.batch)
+			if u.batchErr != nil {
+				m.modal.err = u.batchErr.Error()
+			}
+			return m.scan()
+		}
 		if r.ID != "" {
 			m.showCommand(r.ID)
 			m.modal.lines = append([]string{r.State + " · " + r.Code}, m.modal.lines...)

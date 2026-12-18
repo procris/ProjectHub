@@ -37,6 +37,11 @@ type hit struct {
 	row, block int
 }
 type Model struct {
+	selectionUI
+	mouseUI
+	chord     bool
+	blockRows map[int]string
+	clipboard func(string) error
 	portfolioUI
 	commandUI
 	agent       application.Agent
@@ -263,6 +268,7 @@ func (v *canvas) render() string {
 	return strings.Join(out, "\n")
 }
 func (m *Model) View() tea.View {
+	m.beginMouseFrame()
 	m.hits = nil
 	if m.W < 80 || m.H < 24 {
 		v := tea.NewView(i18n.T("Requires an 80×24 terminal"))
@@ -270,7 +276,7 @@ func (m *Model) View() tea.View {
 		return v
 	}
 	v := &canvas{Model: m, w: m.W - 4, lines: make([]string, m.H), styles: make([][]span, m.H)}
-	count := 0
+	count := len(m.C.WorkspaceReasons)
 	for _, p := range m.C.Projects {
 		if p.Stage != "archived" && len(p.Reasons) > 0 {
 			count++
@@ -341,6 +347,7 @@ func (m *Model) View() tea.View {
 	if m.modal != nil {
 		m.hits = nil
 		if m.modal.kind == "search" {
+			m.mouseBounds(4, 5, m.W-6, 1)
 			field := m.modal.fields[0].input
 			v.put(6, 0, fit("/ "+ansi.Strip(field.View()), v.w))
 			v.cursor = field.Cursor()
@@ -354,11 +361,12 @@ func (m *Model) View() tea.View {
 			v.drawDialog()
 		}
 	}
-	view := tea.NewView(v.render())
+	v.mouseStatus()
+	view := tea.NewView(m.mouseFrame(v.render()))
 	view.Cursor = v.cursor
 	view.AltScreen = true
 	view.MouseMode = tea.MouseModeCellMotion
-	if m.modal != nil && m.modal.manual {
+	if m.nativeMouse || m.modal != nil && m.modal.manual {
 		view.MouseMode = tea.MouseModeNone
 	}
 	return view
@@ -448,9 +456,19 @@ func (v *canvas) catalog() {
 	if v.queryError != "" {
 		v.status = v.queryError
 	}
-	v.put(7, 0, i18n.T("[X] Actions"))
-	v.action(7, i18n.T("[X] Actions"), "x")
 	v.help = i18n.T("←↑↓→ Select    Enter Open    / Search    N Create    ! Attention    ? Help")
+	if v.selecting {
+		v.selectionBar(ps)
+	} else {
+		v.put(7, 0, i18n.T("[X] Actions"))
+		v.action(7, i18n.T("[X] Actions"), "x")
+		workspace := i18n.T("[Shift+W] Workspace tasks")
+		v.put(7, (v.w-width(workspace))/2, workspace)
+		v.action(7, workspace, "shift+w")
+		button := i18n.T("[V] Select projects")
+		v.put(7, v.w-width(button), button)
+		v.action(7, button, "v")
+	}
 	if n == 0 {
 		msg := i18n.T("No matches · Esc to reset")
 		if !report.Coverage.Complete || report.Unknown > 0 || v.indexing {
@@ -463,23 +481,32 @@ func (v *canvas) catalog() {
 			msg = v.C.Diagnostics[0]
 		}
 		v.put(9, 0, msg)
-		v.help = i18n.T("N Create   S Settings   R Refresh   ? Help")
+		if !v.selecting {
+			v.help = i18n.T("N Create   S Settings   R Refresh   ? Help")
+		}
 		return
 	}
 	row := min(v.row, n-1)
-	size := v.capacity()
-	start := max(0, max(min(v.top, row/cols*cols), (row/cols-size/cols+1)*cols))
+	start, end := v.catalogRange(n)
 	if cols == 1 {
-		v.help = i18n.T("↑↓ Select   Enter Open   / Search   N Create   ! Attention   ? Help")
-		v.put(8, 0, "  "+fit(i18n.T("Project"), 23)+fit(i18n.T("Updated"), 10)+fit(i18n.T("Tasks"), 9)+i18n.T("Status"))
-		for i := start; i < min(start+size, n); i++ {
+		offset := 0
+		if v.selecting {
+			offset = 4
+		} else {
+			v.help = i18n.T("↑↓ Select   Enter Open   / Search   N Create   ! Attention   ? Help")
+		}
+		v.put(8, 0, spaces(2+offset)+fit(i18n.T("Project"), 23-offset)+fit(i18n.T("Updated"), 10)+fit(i18n.T("Tasks"), 9)+i18n.T("Status"))
+		for i := start; i < end; i++ {
 			p := ps[i]
 			s := summary(p)
 			if match := matchLine(report, i); match != "" {
 				s = match
 			}
 			y := 9 + i - start
-			v.table(y, fit(v.displayName(p), 23)+fit(v.age(p.Activity, false), 10)+fit(fmt.Sprint(len(p.Filter(""))), 9)+s, i)
+			v.table(y, spaces(offset)+fit(v.displayName(p), 23-offset)+fit(v.age(p.Activity, false), 10)+fit(fmt.Sprint(len(p.Filter(""))), 9)+s, i)
+			if v.selecting {
+				v.projectCheckbox(2, y, i, p.ID)
+			}
 			v.paint(y, 44, width(s), signal(s), 0, false)
 		}
 		p := ps[row]
@@ -487,7 +514,7 @@ func (v *canvas) catalog() {
 		return
 	}
 	space := v.w - (cols-1)*2
-	for i := start; i < min(n, start+size); i++ {
+	for i := start; i < end; i++ {
 		col := (i - start) % cols
 		w := space / cols
 		x := col*(w+2) + min(col, space%cols)
@@ -495,6 +522,9 @@ func (v *canvas) catalog() {
 			w++
 		}
 		v.card(ps[i], x, 9+12*((i-start)/cols), w, i)
+		if v.selecting {
+			v.projectCheckbox(x+w-6, 9+12*((i-start)/cols), i, ps[i].ID)
+		}
 		if match := matchLine(report, i); match != "" {
 			v.put(12+12*((i-start)/cols), x+2, fit(match, w-4))
 		}
@@ -594,6 +624,9 @@ func sources() []string {
 	return names
 }
 func sourceName(s string) string {
+	if s == "BATCH" {
+		return i18n.T("Batches")
+	}
 	if s == string(historyLinks) {
 		return i18n.T("Relationships")
 	}
@@ -606,6 +639,15 @@ func feed(p *Project, filter historySource) []item {
 		for _, r := range p.Uses {
 			for _, ev := range r.Facts {
 				a = append(a, item{ev.At, string(historyLinks), r.Source + " · " + r.Label(false), i18n.T(ev.Action) + " " + Safe(ev.Rationale), ev.ID, r.ID, ev.Task})
+			}
+		}
+	}
+	if filter == historyAll {
+		for _, b := range p.Batches {
+			for _, it := range b.Items {
+				if it.Project == p.ID {
+					a = append(a, item{b.Created, "BATCH", b.Action, it.State, b.ID, it.Child, it.Run})
+				}
 			}
 		}
 	}

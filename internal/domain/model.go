@@ -22,6 +22,7 @@ type Workspace struct {
 	Title string
 }
 type Settings struct {
+	ManualCopy     bool   `yaml:"manual_copy,omitempty"`
 	Notifications  Alerts `yaml:"notifications,omitempty"`
 	Doc            `yaml:",inline"`
 	Language       string
@@ -56,6 +57,8 @@ type Meta struct {
 	Updated time.Time `yaml:"updated_at"`
 }
 type Project struct {
+	Batches      []BatchView      `yaml:"-" json:"-"`
+	Endpoints    []Environment    `yaml:"-" json:"-"`
 	Starters     []Starter        `yaml:"-" json:"-"`
 	Uses, UsedBy []*Relationship  `yaml:"-" json:"-"`
 	LinkProblems []string         `yaml:"-" json:"-"`
@@ -115,6 +118,7 @@ func (p *Project) Decision(id string) *Decision {
 }
 
 type Task struct {
+	Batch                   string `yaml:"batch_id,omitempty" json:"batch_id,omitempty"`
 	Meta                    `yaml:",inline"`
 	Project                 string `yaml:"project_id"`
 	Status, Priority        string
@@ -178,6 +182,8 @@ type FileChange struct {
 	Plus, Minus                              int
 }
 type Scan struct {
+	StatusOK, Empty                                               bool `json:"-"`
+	Conflicts                                                     int  `json:"-"`
 	Paths                                                         []FileChange
 	BaseAbbrev                                                    string
 	Dir, Branch, Head, Tip, State, Problem                        string
@@ -220,8 +226,9 @@ type Reason struct {
 	Short    string         `json:"short"`
 }
 type Catalog struct {
-	Comparisons int
-	Inbox       []Idea
+	WorkspaceReasons []Reason `json:"-"`
+	Comparisons      int
+	Inbox            []Idea
 	Workspace
 	Machine     Machine
 	Projects    []*Project
@@ -288,17 +295,9 @@ func (r Repo) Current() bool { return r.State == "current" || r.State == "equiva
 func (r Repo) Pending() bool { return r.State == "pending" || r.State == "first_pending" }
 func Short(s string) string  { return s[:min(7, len(s))] }
 func (r Repo) Prefix(sha string) string {
-	if sha == r.Last.SHA && r.BaseAbbrev != "" {
-		return r.BaseAbbrev
-	}
-	for _, log := range [][]Commit{r.Log, r.Changes} {
-		for _, c := range log {
-			if c.SHA == sha && c.Abbrev != "" {
-				return c.Abbrev
-			}
-		}
-	}
-	return Short(sha)
+	return GitPrefixes(slices.Concat(r.Log, r.Changes, []Commit{
+		{SHA: sha}, {SHA: r.Head}, {SHA: r.Tip}, {SHA: r.Last.SHA, Abbrev: r.BaseAbbrev},
+	}))[sha]
 }
 func Safe(s string) string {
 	return strings.Map(func(r rune) rune {

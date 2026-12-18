@@ -20,7 +20,7 @@ const pending = ".phub-pending"
 // A recovery record is workspace input. Apply the same type, ID and path
 // checks as a normal save, even if the record was edited outside ProjectHub.
 func (op mutation) valid() bool {
-	node, _, _, err := parse([]byte(op.Data))
+	node, body, _, err := parse([]byte(op.Data))
 	if err != nil {
 		return false
 	}
@@ -30,6 +30,8 @@ func (op mutation) valid() bool {
 	}
 	var value any
 	switch d.Kind {
+	case "batch":
+		value = &Batch{}
 	case "starter":
 		value = &Starter{}
 	case "starter_brief":
@@ -46,13 +48,22 @@ func (op mutation) valid() bool {
 		value = &Task{}
 	case "transition":
 		value = &Change{}
+	case "workspace_task":
+		value = &WorkspaceTask{}
+	case "workspace_change":
+		value = &WorkspaceChange{}
 	default:
 		return false
+	}
+	if b, ok := value.(*Batch); ok {
+		b.Body = body
 	}
 	if node.Decode(value) != nil || Validate(d, value) != nil {
 		return false
 	}
 	switch v := value.(type) {
+	case *Batch:
+		return op.Before == "" && op.Path == "batches/"+v.ID+"/batch.md"
 	case *Starter:
 		return op.Before == "" && op.Path == "projects/"+v.Project+"/starters/"+v.ID+".md"
 	case *Brief:
@@ -69,6 +80,10 @@ func (op mutation) valid() bool {
 		return op.Path == "projects/"+v.Project+"/tasks/"+v.ID+".md"
 	case *Change:
 		return op.Before == "" && op.Path == "projects/"+v.Project+"/events/"+v.ID+".md"
+	case *WorkspaceTask:
+		return op.Path == workspaceTaskPath(v.ID)
+	case *WorkspaceChange:
+		return op.Before == "" && op.Path == workspaceChangePath(*v)
 	}
 	return false
 }

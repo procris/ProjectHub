@@ -91,6 +91,10 @@ func effective(ctx context.Context, dir string) (string, error) {
 	}
 	return fingerprint(values), nil
 }
+func TreeFingerprint(ctx context.Context, dir string) (string, error) {
+	g, err := snapshot(ctx, dir)
+	return fingerprint(g), err
+}
 func snapshot(ctx context.Context, dir string) (Evidence, error) {
 	var g Evidence
 	if _, err := inspect(ctx, dir, "root"); err != nil {

@@ -216,6 +216,15 @@ func (m *Model) newPlan(p *Project) {
 			return nil
 		})
 	})
+	methods := []string{"manual", "opencode"}
+	if m.app.Commands != nil {
+		for _, e := range m.app.Commands.List(p) {
+			if e.Problem == "" && e.Def.Executor == "process" && e.Def.Cwd == "repo" {
+				methods = append(methods, e.Key)
+			}
+		}
+	}
+	m.modal.choices(2, methods...)
 }
 func (m *Model) planActions(r deliveryRow) {
 	d, id, c := r.item, r.plan.Plan.ID, m.app.Delivery

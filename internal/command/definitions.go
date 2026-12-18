@@ -13,6 +13,7 @@ import (
 	"go.yaml.in/yaml/v3"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"regexp"
 	"runtime"
 	"slices"
@@ -57,6 +58,7 @@ type Step struct {
 type Definition struct {
 	Schema                                        int
 	Kind, ID, Title, Scope, Executor, Cwd, Select string
+	CwdPath                                       string `yaml:"cwd_path,omitempty"`
 	OnError                                       string `yaml:"on_error"`
 	Program                                       `yaml:",inline"`
 	Platforms                                     map[string]Program
@@ -96,8 +98,42 @@ func validProgram(p Program) bool {
 			}
 		}
 	}
+	return !interpreter(programName(p.Program)) || len(p.Args) > 0 && literalScript(p.Args[0])
+}
+
+func (d Definition) mapped() bool {
+	return d.Cwd == "custom" && strings.HasPrefix(d.CwdPath, "root://")
+}
+
+func (d Definition) validCwd() bool {
+	if d.Cwd != "custom" {
+		return d.CwdPath == "" && (d.Cwd == "repo" || d.Cwd == "workspace" && d.Scope == "workspace")
+	}
+	path := d.CwdPath
+	if d.mapped() {
+		key, rel, sub := strings.Cut(strings.TrimPrefix(path, "root://"), "/")
+		if !sub {
+			return ID(key)
+		}
+		if !ID(key) {
+			return false
+		}
+		path = rel
+	}
+	if !filepath.IsLocal(path) || strings.ContainsAny(path, `\:`) || strings.Contains(path, "${") || Safe(path) != path {
+		return false
+	}
+	for _, part := range strings.Split(path, "/") {
+		if part == "" || part == "." || strings.TrimSpace(part) != part || strings.HasSuffix(part, ".") || strings.EqualFold(part, ".git") {
+			return false
+		}
+	}
 	return true
 }
+
+// Decode validates command Markdown against e.Key without filesystem access.
+func Decode(e *Entry) string { return decode(e) }
+
 func decode(e *Entry) string {
 	head, body, err := markdown.SplitDocument([]byte(e.Text))
 	if err != nil {
@@ -120,7 +156,7 @@ func decode(e *Entry) string {
 		return "DISABLED"
 	}
 	if d.Executor == "process" {
-		if d.Timeout < 1 || d.Timeout > 86400 || d.Cwd != "repo" && (d.Cwd != "workspace" || d.Scope != "workspace") || len(d.Steps) > 0 || d.Select != "" || d.OnError != "" {
+		if d.Timeout < 1 || d.Timeout > 86400 || !d.validCwd() || len(d.Steps) > 0 || d.Select != "" || d.OnError != "" {
 			return "INVALID_PROCESS"
 		}
 		for _, name := range d.Env {
@@ -141,7 +177,7 @@ func decode(e *Entry) string {
 		}
 		return ""
 	}
-	if d.Executor != "workflow" || len(d.Steps) == 0 || d.OnError != "stop" || d.Select != "changed_repositories" && d.Select != "explicit" || d.Cwd != "" || d.Timeout != 0 || d.Program.Program != "" || len(d.Args)+len(d.Env)+len(d.Platforms) > 0 {
+	if d.Executor != "workflow" || len(d.Steps) == 0 || d.OnError != "stop" || d.Select != "changed_repositories" && d.Select != "explicit" || d.Cwd != "" || d.CwdPath != "" || d.Timeout != 0 || d.Program.Program != "" || len(d.Args)+len(d.Env)+len(d.Platforms) > 0 {
 		return "INVALID_WORKFLOW"
 	}
 	stage := -1
@@ -254,6 +290,9 @@ func (s *Service) List(p *Project) []Entry {
 				if e.Problem == "" && e.Def.Executor == "process" {
 					if _, err := binary(e.Def.Program.Program, s.Store.Home); err != nil {
 						e.Problem = "PROGRAM_UNAVAILABLE"
+						if programName(e.Def.Program.Program) == "bash" {
+							e.Problem = "BASH_UNAVAILABLE"
+						}
 					}
 				}
 			}

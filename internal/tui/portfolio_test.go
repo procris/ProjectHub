@@ -51,6 +51,7 @@ func TestPortfolioLocales(t *testing.T) {
 			size(m, w, 24+(w/40-2)*12)
 			view(m)
 			m.Update(tea.MouseClickMsg{X: 4, Y: 6, Button: tea.MouseLeft})
+			m.Update(tea.MouseReleaseMsg{X: 4, Y: 6, Button: tea.MouseLeft})
 			if m.modal == nil || !strings.Contains(view(m), i18n.T("Catalog actions")) {
 				t.Fatal(code, view(m))
 			}

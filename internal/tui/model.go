@@ -90,31 +90,13 @@ func (m *Model) ids() []string {
 	}
 	switch m.page {
 	case "1":
-		switch m.block {
-		case 0:
+		if m.block == 0 {
 			return []string{"warning"}
-		case 1:
-			for _, r := range p.Active() {
-				a = append(a, r.ID)
-			}
-		case 2:
-			for _, r := range p.Docs() {
-				a = append(a, r.ID)
-			}
-		case 3:
-			for _, t := range p.Filter("") {
-				a = append(a, t.ID)
-			}
-		case 4:
-			for _, e := range feed(p, historyAll) {
-				a = append(a, e.id)
-			}
 		}
-		limit := 3
-		if m.block == 4 {
-			limit = 4
-		}
-		more := len(a) > limit || m.block >= 3
+		b := overviewBlocks[m.block-1]
+		a = b.ids(p)
+		limit := b.limit
+		more := len(a) > limit || b.alwaysMore
 		a = a[:min(len(a), limit)]
 		if more {
 			a = append(a, "more")
@@ -147,6 +129,12 @@ func (m *Model) remember() {
 	m.selected = ""
 	if m.row < len(a) {
 		m.selected = a[m.row]
+		if m.page == "1" && m.block > 0 {
+			if m.blockRows == nil {
+				m.blockRows = map[int]string{}
+			}
+			m.blockRows[m.block] = m.selected
+		}
 	}
 }
 func (m *Model) restore() {
@@ -200,7 +188,7 @@ func (m *Model) goPage(p *Project, page string, row int) {
 	m.restore()
 }
 func reasons(c Catalog) []Reason {
-	var a []Reason
+	a := slices.Clone(c.WorkspaceReasons)
 	for _, p := range c.Projects {
 		if p.Stage != "archived" {
 			a = append(a, p.Reasons...)
@@ -325,6 +313,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case processExit:
 		return m, m.finishProcess(k)
 	case tea.WindowSizeMsg:
+		m.resetMouse()
 		m.W, m.H = k.Width, k.Height
 		m.remember()
 		m.restore()
@@ -377,6 +366,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmd = k.after()
 		}
 	case tea.MouseWheelMsg:
+		if m.nativeMouse {
+			break
+		}
+		m.resetMouse()
 		dir := "down"
 		if k.Button == tea.MouseWheelUp {
 			dir = "up"
@@ -384,18 +377,34 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmd = m.input(dir, nil)
 	case tea.MouseClickMsg:
 		if k.Button == tea.MouseLeft {
-			cmd = m.mouse(k.X, k.Y)
+			m.mousePress(k.X, k.Y)
+		}
+	case tea.MouseMotionMsg:
+		m.mouseMove(k.X, k.Y)
+	case tea.MouseReleaseMsg:
+		if k.Button == tea.MouseLeft || k.Button == tea.MouseNone {
+			cmd = m.mouseRelease(k.X, k.Y)
 		}
 	case tea.PasteMsg:
+		m.resetMouse()
 		if m.modal != nil {
 			cmd = m.input("", k)
 		}
 	case tea.KeyPressMsg:
 		name := strings.ToLower(k.String())
-		if k.Text != "" {
+		if k.Mod&tea.ModAlt != 0 && k.Code >= '1' && k.Code <= '5' {
+			name = "alt+" + string(k.Code)
+		} else if k.Text != "" {
 			name = strings.ToLower(k.Text)
 		}
-		cmd = m.input(name, k)
+		if k.Text == "W" && m.modal == nil && m.project == "" {
+			name = "shift+w"
+		}
+		if handled, action := m.mouseKey(name); handled {
+			cmd = action
+		} else {
+			cmd = m.input(name, k)
+		}
 	}
 	if m.modal == nil && m.deferred != nil {
 		s := *m.deferred

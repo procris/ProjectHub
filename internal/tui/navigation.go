@@ -24,15 +24,30 @@ func (m *Model) mouse(x, y int) tea.Cmd {
 			}
 			if h.key == "field" {
 				m.modal.focus(h.row)
+				if len(m.modal.fields[h.row].options) > 0 {
+					return m.dialogKey("enter", nil)
+				}
 				return nil
 			}
 			if h.key == "option" {
 				m.modal.idx = h.row
+				if m.modal.picker {
+					return m.dialogKey("enter", nil)
+				}
 				return nil
 			}
 			return m.input(h.key, nil)
 		}
 		switch h.key {
+		case "checkbox":
+			m.toggleProject(h.row)
+			return nil
+		case "heading", "header-action":
+			m.focusBlock(h.block)
+			if h.key == "header-action" {
+				return m.input(overviewBlocks[h.block-1].key, nil)
+			}
+			return nil
 		case "select":
 			m.row = h.row
 			return nil
@@ -83,6 +98,33 @@ func (m *Model) input(k string, msg tea.Msg) tea.Cmd {
 	}
 	m.notice = ""
 	p := m.C.Find(m.project)
+	if p == nil {
+		if handled, cmd := m.selectionKey(k); handled {
+			return cmd
+		}
+		switch k {
+		case "shift+w":
+			m.workspaceTasks("")
+			return nil
+		case "v":
+			m.selectProjects()
+			return nil
+		}
+	}
+	if p != nil && m.page == "1" {
+		if m.chord || strings.HasPrefix(k, "alt+") {
+			m.chord = false
+			d := strings.TrimPrefix(k, "alt+")
+			if len(d) == 1 && d[0] >= '1' && int(d[0]-'0') <= len(overviewBlocks) {
+				m.focusBlock(int(d[0] - '0'))
+			}
+			return nil
+		}
+		if k == "g" {
+			m.chord = true
+			return m.notify(i18n.T("1–5 Focus block · Esc Cancel"))
+		}
+	}
 	if k == "ctrl+p" || k == ":" {
 		if p == nil {
 			if a := m.visible(); m.row < len(a) {
@@ -101,7 +143,7 @@ func (m *Model) input(k string, msg tea.Msg) tea.Cmd {
 	switch k {
 	case "4":
 		if p != nil && m.page != "4" {
-			m.handoff(p, nil)
+			m.agentChooser(p)
 		}
 		return nil
 	case "s":
@@ -161,8 +203,13 @@ func (m *Model) input(k string, msg tea.Msg) tea.Cmd {
 		if k == "shift+tab" {
 			step = -1
 		}
-		m.block = low + (m.block-low+step+5-low)%(5-low)
-		m.row = 0
+		n := len(overviewBlocks) + 1 - low
+		next := low + (m.block-low+step+n)%n
+		if next == 0 {
+			m.block, m.row = 0, 0
+		} else {
+			m.focusBlock(next)
+		}
 		return nil
 	}
 	if m.page == "3" && p != nil {

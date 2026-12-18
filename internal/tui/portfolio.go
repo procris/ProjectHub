@@ -209,7 +209,7 @@ func (m *Model) why() {
 	})
 }
 func (m *Model) actions() {
-	m.menu(i18n.T("Catalog actions"), []string{i18n.T("Stack and text filters"), i18n.T("Why matched?"), i18n.T("Document permissions"), i18n.T("Rebuild index"), i18n.T("Discover projects"), i18n.T("Resume project"), i18n.T("Import Backlog.md"), i18n.T("Resume threshold")}, func(i int) tea.Cmd {
+	m.menu(i18n.T("Catalog actions"), []string{i18n.T("Stack and text filters"), i18n.T("Why matched?"), i18n.T("Document permissions"), i18n.T("Rebuild index"), i18n.T("Discover projects"), i18n.T("Resume project"), i18n.T("Import tasks from Backlog.md…"), i18n.T("Resume threshold"), i18n.T("Workspace tasks"), i18n.T("Select projects"), i18n.T("Batches")}, func(i int) tea.Cmd {
 		parent := m.modal
 		switch i {
 		case 0:
@@ -226,9 +226,17 @@ func (m *Model) actions() {
 		case 5:
 			return m.resume()
 		case 6:
-			m.importForm()
+			m.importIntro()
 		case 7:
 			m.resumeSettings()
+		case 8:
+			m.workspaceTasks("")
+		case 9:
+			m.modal = nil
+			m.selectProjects()
+			return nil
+		case 10:
+			m.batches("")
 		}
 		if m.modal != nil && m.modal != parent {
 			m.modal.prev = parent

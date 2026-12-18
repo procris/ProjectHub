@@ -106,8 +106,11 @@ func readRecord(root *os.Root, path, kind, id string, dst any) error {
 	}
 	return nil
 }
-func (s *Service) start(p Plan) (Result, error) {
+func (s *Service) start(p Plan, reserved ...string) (Result, error) {
 	r := Result{Schema: 1, ID: markdown.Fresh("command_run").ID, Project: p.Project, Command: p.Command, State: "running", Plan: p, At: s.Now()}
+	if len(reserved) > 0 && reserved[0] != "" {
+		r.ID = reserved[0]
+	}
 	err := s.Store.WriteCommandFile("runs/"+r.ID+"/run.md", "", record("command_run", r.ID, r))
 	return r, err
 }

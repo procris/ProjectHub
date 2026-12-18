@@ -79,23 +79,32 @@ func clone(p *Project) Project {
 }
 func (m *Model) editRepo(p *Project, old *Repo) {
 	r := Repo{ID: markdown.Fresh("repo").ID, Ref: "refs/heads/main", Release: Policy{Target: "production", Criterion: "deploy"}}
-	enabled := ""
+	enabled, initial := "off", "unknown"
 	if old != nil {
 		r = *old
-		enabled = "no"
 		if r.Release.Enabled {
-			enabled = "yes"
+			enabled = "on"
+		}
+		if r.Release.Initial == "never" {
+			initial = "never"
 		}
 	}
-	m.form(i18n.T("Repository · ")+r.ID, []string{i18n.T("Name"), i18n.T("Path: root:// or absolute"), i18n.T("Local branch refs/heads/..."), i18n.T("Track releases: yes / no"), i18n.T("Target"), i18n.T("Criterion: deploy package tag"), i18n.T("Enter never if not yet released; otherwise leave blank")}, []string{r.Title, r.Path, r.Ref, enabled, r.Release.Target, r.Release.Criterion, r.Release.Initial}, func(s []string) tea.Cmd {
-		if s[3] != "yes" && s[3] != "no" {
-			return m.bad(errors.New(i18n.T("Set release tracking to yes or no")))
+	target, criterion := r.Release.Target, r.Release.Criterion
+	if target == "" {
+		target = "production"
+	}
+	if criterion == "" {
+		criterion = "deploy"
+	}
+	m.form(i18n.T("Repository · ")+r.ID, []string{i18n.T("Name"), i18n.T("Path: root:// or absolute"), i18n.T("Local branch refs/heads/..."), i18n.T("Release tracking"), i18n.T("Target"), i18n.T("Criterion"), i18n.T("Initial baseline")}, []string{r.Title, r.Path, r.Ref, enabled, target, criterion, initial}, func(s []string) tea.Cmd {
+		if s[3] != "on" && s[3] != "off" {
+			return m.bad(errors.New(i18n.T("Choose on or off")))
 		}
 		q := clone(p)
+		r := gitTracking(r, s[3] == "on", s[4], s[5], s[6])
 		r.Title = s[0]
 		r.Path = s[1]
 		r.Ref = s[2]
-		r.Release = Policy{Enabled: s[3] == "yes", Target: s[4], Criterion: s[5], Initial: s[6]}
 		for _, item := range q.Active() {
 			if item.ID != r.ID && item.Path == r.Path {
 				return m.bad(errors.New(i18n.T("Path already linked")))
@@ -109,7 +118,14 @@ func (m *Model) editRepo(p *Project, old *Repo) {
 		q.Updated = m.stamp()
 		return m.save(q.Doc, &q)
 	})
-	m.modal.hint = i18n.T("Last known release: after saving, press 2 → R")
+	d := m.modal
+	d.choices(3, "off", "on")
+	d.choices(5, "deploy", "package", "tag")
+	d.choices(6, "unknown", "never")
+	d.hidden = func(i int) bool {
+		return i >= 4 && (d.fields[3].input.Value() != "on" || i < 6 && len(r.Components) > 0)
+	}
+	d.hint = i18n.T("On compares releases · Off keeps history · Unknown: record a baseline with 2 → R")
 }
 func (m *Model) editDoc(p *Project, old *Resource) {
 	r := Resource{ID: markdown.Fresh("resource").ID, Type: "file"}
@@ -200,6 +216,15 @@ func (m *Model) editTask(p *Project, old *Task) {
 	})
 	d := m.modal
 	d.hint = i18n.T("Ctrl+G Select repository · Ctrl+D Select resource")
+	var repos, resources []string
+	for _, r := range p.Active() {
+		repos = append(repos, r.ID)
+	}
+	for _, r := range p.Docs() {
+		resources = append(resources, r.ID)
+	}
+	d.multiChoices(3, repos)
+	d.multiChoices(4, resources)
 	for key, index := range map[string]int{"ctrl+g": 3, "ctrl+d": 4} {
 		d.actions[key] = func() tea.Cmd {
 			var names, ids []string

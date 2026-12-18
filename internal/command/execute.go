@@ -3,6 +3,7 @@ package command
 import (
 	"context"
 	"errors"
+	"github.com/procris/ProjectHub/internal/domain"
 	"github.com/procris/ProjectHub/internal/lease"
 	"github.com/procris/ProjectHub/internal/platform"
 	"slices"
@@ -10,6 +11,7 @@ import (
 )
 
 type execution struct {
+	reserved string
 	*Service
 	ctx                   context.Context
 	r                     Result
@@ -84,6 +86,9 @@ func (x *execution) stop(err error) Result {
 	return x.finish("failed", "COMMAND_PARTIAL")
 }
 func (s *Service) Execute(ctx context.Context, p Plan, a Approve, progress func(Progress)) Result {
+	return s.ExecuteReserved(ctx, p, "", a, progress)
+}
+func (s *Service) ExecuteReserved(ctx context.Context, p Plan, id string, a Approve, progress func(Progress)) Result {
 	r := Result{Schema: 1, Plan: p, Project: p.Project, Command: p.Command, State: "blocked", Code: "COMMAND_DRIFT"}
 	if p.Fingerprint == "" || p.seal() != p.Fingerprint || len(p.Blockers) > 0 {
 		return r
@@ -93,7 +98,10 @@ func (s *Service) Execute(ctx context.Context, p Plan, a Approve, progress func(
 		r.Code = ""
 		return r
 	}
-	x := execution{Service: s, ctx: ctx, r: r, approve: a, progress: progress}
+	if id != "" && !domain.ID(id) {
+		return r
+	}
+	x := execution{Service: s, ctx: ctx, r: r, approve: a, progress: progress, reserved: id}
 	return x.run()
 }
 func (s *Service) Resume(ctx context.Context, id, message string, a Approve, progress func(Progress)) Result {
@@ -153,7 +161,12 @@ func (x *execution) resolve(t Participant) (Participant, error) {
 		return t, bad
 	}
 	path := x.Store.Home
-	if d.Def.Cwd != "workspace" {
+	if d.Def.mapped() && d.Repo == "" && len(p.Request.Repos) == 0 {
+		if t.ID != "custom" {
+			return t, bad
+		}
+		path = d.Def.CwdPath
+	} else if d.Def.Cwd != "workspace" {
 		repo := pr.Repo(t.ID)
 		if repo == nil || repo.Inactive {
 			return t, bad
@@ -185,7 +198,7 @@ func (x *execution) resolve(t Participant) (Participant, error) {
 		if err != nil || e.Problem != "" || e.Def.Executor != "process" || e.Repo != "" && e.Repo != t.ID {
 			return t, bad
 		}
-		actual, err := resolve(e, pr, t, p.Request, x.Store.Home)
+		actual, err := resolve(x.ctx, e, pr, t, p.Request, x.Store.Home, c.Machine.Roots)
 		if err != nil || actual.Hash != v.Hash || v.Exe != actual.Exe || v.Dir != actual.Dir {
 			return t, errors.New("PROGRAM_DRIFT")
 		}
@@ -227,6 +240,9 @@ func (x *execution) run() Result {
 		roots = append(roots, t.Root)
 		for _, v := range resolved.Programs {
 			roots = append(roots, v.Dir)
+			if v.worktree != "" {
+				roots = append(roots, v.worktree, v.common)
+			}
 		}
 	}
 	for _, t := range p.Participants {
@@ -288,7 +304,7 @@ func (x *execution) run() Result {
 		if b := now.Request.Release; b != nil && x.Correlated(now.Project, b.Attempt) != "" {
 			return block("RECONCILE_CAMPAIGN")
 		}
-		r, err := x.start(now)
+		r, err := x.start(now, x.reserved)
 		if err != nil {
 			return block("JOURNAL_FAILED")
 		}

@@ -5,6 +5,7 @@ import (
 	. "github.com/procris/ProjectHub/internal/domain"
 	"github.com/procris/ProjectHub/internal/i18n"
 	"github.com/procris/ProjectHub/internal/storage/markdown"
+	"slices"
 	"strings"
 	"time"
 )
@@ -114,6 +115,18 @@ func (m *Model) checkReminders(now time.Time) tea.Cmd {
 		m.notified = map[string]bool{}
 	}
 	var messages []string
+	if m.app.Home != "" {
+		keep := slices.DeleteFunc(m.C.WorkspaceReasons, func(r Reason) bool { return r.Task != "" && r.Project == "" })
+		alerts := m.app.WorkspaceAlerts()
+		m.C.WorkspaceReasons = append(keep, alerts...)
+		for _, r := range alerts {
+			key := f("workspace/%s/%v", r.Task, r.Facts)
+			if r.Code == "DUE" && !m.notified[key] {
+				m.notified[key] = true
+				messages = append(messages, r.Message)
+			}
+		}
+	}
 	for _, p := range m.C.Projects {
 		p.Reminders(now)
 		if p.Stage == "archived" {
