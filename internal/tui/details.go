@@ -162,9 +162,6 @@ func (m *Model) helpDialog() {
 		if len(m.visible()) > 0 {
 			lines = append(lines, i18n.T("E Edit / archive"))
 		}
-		if m.W >= 90 {
-			lines = append(lines, i18n.T("Tab Grid / list"))
-		}
 	} else {
 		lines = append(lines, i18n.T("Project ID: ")+m.project)
 		p := m.C.Find(m.project)

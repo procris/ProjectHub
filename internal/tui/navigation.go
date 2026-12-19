@@ -266,28 +266,21 @@ func (m *Model) input(k string, msg tea.Msg) tea.Cmd {
 		return nil
 	}
 	n := len(m.ids())
-	step, size := 1, 5
+	size := 5
 	if p == nil {
-		step = m.cols()
 		size = m.capacity()
 	}
 	switch k {
 	case "up":
-		if m.row >= step {
-			m.row -= step
-		}
-	case "down":
-		if m.row/step < (n-1)/step {
-			m.row = min(n-1, m.row+step)
-		}
-	case "left":
-		if m.row%step > 0 {
+		if m.row > 0 {
 			m.row--
 		}
-	case "right":
-		if m.row%step < step-1 && m.row+1 < n {
+	case "down":
+		if m.row+1 < n {
 			m.row++
 		}
+	case "left", "right":
+		return nil
 	case "home":
 		m.row = 0
 	case "end":

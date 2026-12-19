@@ -155,8 +155,7 @@ func (m *Model) restore() {
 	}
 	m.row = max(0, min(m.row, len(a)-1))
 	if m.page == "" {
-		n := m.cols()
-		m.top = max(0, min(m.row/n*n, max(m.top/n*n, (m.row/n+1)*n-m.capacity())))
+		m.top = max(0, min(m.row, max(m.top, m.row+1-m.capacity())))
 	}
 }
 func (m *Model) home() {

@@ -21,7 +21,7 @@ func (m *Model) builtin(phrase string, p *Project) tea.Cmd {
 }
 func (m *Model) actionReason(a actions.Action, id string) string {
 	switch a.Context {
-	case "checked cards":
+	case "checked projects":
 		if len(m.picks) == 0 {
 			return i18n.T("Select projects with Space")
 		}
@@ -199,11 +199,6 @@ func (m *Model) route(a actions.Action, args map[string]string, p *Project) tea.
 		}
 	case "quit":
 		m.confirm(i18n.T("Quit ProjectHub?"), "", func() tea.Cmd { return tea.Quit })
-	case "toggle catalog":
-		if m.W >= 90 {
-			m.list = !m.list
-			m.top = 0
-		}
 	case "go back", "open catalog":
 		m.home()
 		m.restore()
@@ -389,7 +384,7 @@ func (m *Model) route(a actions.Action, args map[string]string, p *Project) tea.
 		return m.notify(i18n.T("Trust revoked"))
 	case "command history", "compare adoption", "resume command", "reconcile task":
 		m.commandHistory(p)
-	case "set shortcut", "record shortcut", "edit command", "disable command", "open command file":
+	case "set shortcut", "record shortcut", "edit command", "disable command", "delete command", "open command file":
 		rows := m.app.Commands.List(p)
 		var names []string
 		for _, e := range rows {
@@ -401,10 +396,12 @@ func (m *Model) route(a actions.Action, args map[string]string, p *Project) tea.
 				m.editShortcut(p, e)
 				return nil
 			}
-			if e.Path == "" {
+			if e.Path == "" || e.Hash == "" && phrase == "delete command" {
 				return m.bad(errors.New("Read-only command"))
 			}
-			if phrase == "edit command" {
+			if phrase == "delete command" {
+				m.confirmDeleteCommand(e)
+			} else if phrase == "edit command" {
 				m.editCommand(p, e)
 			} else {
 				m.loadCommands(p)

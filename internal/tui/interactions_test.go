@@ -114,6 +114,20 @@ func TestUI03(t *testing.T) {
 		t.Fatal("focus")
 	}
 }
+func TestCatalogListOnly(t *testing.T) {
+	m := New(testCatalog(10))
+	m.app.Config.View = "grid"
+	m.applyAppearance()
+	for _, w := range []int{80, 100, 120} {
+		size(m, w, 24)
+		press(m, "home", "down")
+		before := view(m)
+		press(m, "tab")
+		if m.row != 1 || !strings.Contains(before, "Next step · ") || strings.Contains(before, "[Tab]") || view(m) != before {
+			t.Fatal(view(m))
+		}
+	}
+}
 func TestUI05And06(t *testing.T) {
 	m := New(testCatalog(6))
 	size(m, 120, 36)
@@ -122,7 +136,7 @@ func TestUI05And06(t *testing.T) {
 		t.Fatal(view(m))
 	}
 	press(m, "esc", "/", "project-0", "enter", "tab", "enter", "esc")
-	if !m.list || m.query != "project-0" {
+	if m.query != "project-0" {
 		t.Fatal(m.position)
 	}
 	press(m, "esc", "n", "0r!q?тест")
@@ -142,7 +156,8 @@ func TestUI05And06(t *testing.T) {
 		m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
 		m.Update(tea.MouseReleaseMsg{X: x, Y: y, Button: tea.MouseLeft})
 	}
-	click(45, 10)
+	point := mousePoint(t, m, "project-1")
+	click(point.X, point.Y)
 	if m.project != "project-1" {
 		t.Fatal(m.position)
 	}
@@ -158,7 +173,8 @@ func TestUI05And06(t *testing.T) {
 	press(m, "esc", "0")
 	size(m, 90, 24)
 	press(m, "end")
-	click(4, 9)
+	point = mousePoint(t, m, "project-4")
+	click(point.X, point.Y)
 	if m.project != "project-4" {
 		t.Fatal(m.position)
 	}

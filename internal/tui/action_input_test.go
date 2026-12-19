@@ -168,13 +168,13 @@ func TestActionInputSyntax(t *testing.T) {
 
 func TestActionInputCancel(t *testing.T) {
 	m := &Model{W: 120, H: 36}
-	m.position = position{row: 7, top: 5, filter: "active", query: "q", list: true}
+	m.position = position{row: 7, top: 5, filter: "active", query: "q"}
 	m.selecting = true
 	m.picks = []projectPick{{id: "one"}, {id: "two"}}
 	m.openActionInput(nil)
 	m.input("c", nil)
 	m.input("esc", nil)
-	if m.modal != nil || m.row != 7 || m.top != 5 || m.filter != "active" || m.query != "q" || !m.list || !m.selecting || len(m.picks) != 2 || m.picks[1].id != "two" {
+	if m.modal != nil || m.row != 7 || m.top != 5 || m.filter != "active" || m.query != "q" || !m.selecting || len(m.picks) != 2 || m.picks[1].id != "two" {
 		t.Fatal("catalog state changed")
 	}
 	m.search()

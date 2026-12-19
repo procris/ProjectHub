@@ -361,6 +361,12 @@ func TestDefinitions(t *testing.T) {
 	if s.Save("p", "", "one", "workspace", text, entry.Hash) == nil || !strings.Contains(readText(t, filepath.Join(dir, "one.md")), "future: keep") {
 		t.Fatal("conflict")
 	}
+	if s.Delete(entry) == nil || s.Delete(s.List(p)[0]) == nil {
+		t.Fatal("deleted stale or built-in command")
+	}
+	if err := s.Store.DeleteCommandFile("runs/test/run.md", entry.Hash); err == nil {
+		t.Fatal("accepted run path")
+	}
 }
 func TestVersionEdits(t *testing.T) {
 	dir := t.TempDir()

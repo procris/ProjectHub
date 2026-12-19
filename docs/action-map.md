@@ -3,7 +3,7 @@
 Use the phrase or stable ID to look up an operation. Keys show the normal
 entry point within the named page. A route opens its owning workflow when a
 selection, draft or confirmation is needed. A project argument selects one
-target; checked cards belong to the selection review. Only rows marked **yes**
+target; checked projects belong to the selection review. Only rows marked **yes**
 are available as saved internal actions.
 
 `TestRegistry` checks metadata and lookup. `TestValidate` checks argument validation.
@@ -39,7 +39,6 @@ inventory checks; executing the TUI workflows requires separate integration test
 | Ctrl+E | Catalog | `open.actions` | `open actions` |  | none | Type a built-in action | view | — | TestRegistry |
 | ? | Actions | `browse.actions` | `browse actions` |  | draft | Search actions and insert a phrase | view | — | TestRegistry |
 | Q / Ctrl+C | Catalog | `quit` | `quit` |  | none | Leave ProjectHub | exit | — | TestRegistry |
-| Tab | Catalog | `toggle.catalog` | `toggle catalog` |  | none | Switch grid and list on wide screens | view | — | TestRegistry |
 | X | Catalog | `open.catalog.actions` | `open catalog actions` |  | none | Show portfolio tools | view | — | TestRegistry |
 | E | Catalog | `edit.project` | `edit project` | --project id | project | Edit metadata or archive the project | write | — | TestRegistry |
 | J | Catalog | `create.starter` | `create starter` |  | none | Start a project from other projects | write | — | TestRegistry |
@@ -55,16 +54,16 @@ inventory checks; executing the TUI workflows requires separate integration test
 | X → Enter | Catalog | `rebuild.index` | `rebuild index` |  | none | Rebuild the search index | refresh | — | TestRegistry |
 | X → Enter | Catalog | `set.resume.threshold` | `set resume threshold` |  | none | Configure the inactivity threshold | write | — | TestRegistry |
 | V | Catalog | `select.projects` | `select projects` |  | none | Enter project selection mode | view | — | TestRegistry |
-| Space | Selection | `toggle.project` | `toggle project` |  | selection | Check or uncheck one card | view | — | TestRegistry |
+| Space | Selection | `toggle.project` | `toggle project` |  | selection | Check or uncheck one project | view | — | TestRegistry |
 | P | Selection | `select.page` | `select page` |  | selection | Add the visible page to the selection | view | — | TestRegistry |
 | A | Selection | `select.matching` | `select matching` |  | selection | Add all matching projects | view | — | TestRegistry |
-| C | Selection | `clear.selection` | `clear selection` |  | selection | Clear checked cards | view | — | TestRegistry |
+| C | Selection | `clear.selection` | `clear selection` |  | selection | Clear checked projects | view | — | TestRegistry |
 | Esc | Selection | `discard.selection` | `discard selection` |  | selection | Leave selection mode and discard checks | view | — | TestRegistry |
-| Enter | Selection | `review.selection` | `review selection` |  | checked cards | Review targets including hidden cards | view | — | TestRegistry |
-| Space | Review | `review.hidden` | `review hidden` |  | checked cards | Review a hidden target before acknowledging it | view | — | TestRegistry |
-| + / - | Review | `reorder.selection` | `reorder selection` |  | checked cards | Adjust target order | view | — | TestRegistry |
-| D | Review | `remove.target` | `remove target` |  | checked cards | Drop a target from review | view | — | TestRegistry |
-| Ctrl+S | Review | `create.batch` | `create batch` |  | checked cards | Freeze reviewed targets and choose a batch operation | write | — | TestRegistry |
+| Enter | Selection | `review.selection` | `review selection` |  | checked projects | Review targets including hidden projects | view | — | TestRegistry |
+| Space | Review | `review.hidden` | `review hidden` |  | checked projects | Review a hidden target before acknowledging it | view | — | TestRegistry |
+| + / - | Review | `reorder.selection` | `reorder selection` |  | checked projects | Adjust target order | view | — | TestRegistry |
+| D | Review | `remove.target` | `remove target` |  | checked projects | Drop a target from review | view | — | TestRegistry |
+| Ctrl+S | Review | `create.batch` | `create batch` |  | checked projects | Freeze reviewed targets and choose a batch operation | write | — | TestRegistry |
 | X → Enter | Catalog | `open.batches` | `open batches` |  | none | Browse existing batches | view | — | TestRegistry |
 | N | Batches | `resume.batch` | `resume batch` |  | batch | Review the next item or reconcile its outcome | execute | — | TestRegistry |
 | S | Batches | `skip.batch.item` | `skip batch item` |  | batch | Supply a reason to skip the next item | write | — | TestRegistry |
@@ -166,6 +165,7 @@ inventory checks; executing the TUI workflows requires separate integration test
 | F2 | Shortcut | `record.shortcut` | `record shortcut` | --project id | project command | Capture two Ctrl letters for validation | view | — | TestRegistry |
 | O | 6 Commands | `open.command.file` | `open command file` | --project id | project command | Open the Markdown definition | external | — | TestRegistry |
 | D | 6 Commands | `disable.command` | `disable command` | --project id | project command | Review enabling or disabling this definition | write | — | TestRegistry |
+| Del | 6 Commands | `delete.command` | `delete command` | --project id | project command | Confirm deletion of a custom command file | write | — | TestRegistry |
 | Ctrl+E | Builder | `edit.markdown` | `edit markdown` | --project id | project draft | Edit the command source | view | — | TestRegistry |
 | Ctrl+Space / F2 | Builder | `insert.placeholder` | `insert placeholder` | --project id | project draft | Pick a placeholder for this field | view | — | TestRegistry |
 | Ctrl+Up / Ctrl+Down | Builder | `move.command.row` | `move command row` | --project id | project draft | Reorder entries in the command draft | view | — | TestRegistry |
@@ -210,7 +210,8 @@ Arrows, Home/End, PgUp/PgDn, Tab/Shift+Tab, Alt+1–5 and g then 1–5
 move the cursor, scroll or focus controls. Text entry, paste, deletion,
 completion and editor navigation stay with the active input. Enter/Space
 choose an option, Ctrl+S submits the active draft for validation or review,
-and Esc dismisses it. These controls cannot supply consent through arguments.
+F3 opens the full dialog error, and Esc dismisses the active view.
+These controls cannot supply consent through arguments.
 The table lists context-specific operations on those keys separately.
 
 The following source inventory tracks key comparisons, switch cases and
@@ -233,7 +234,7 @@ builder_rows.go:cwdActions ctrl+d ctrl+d
 builder_typed.go:insertAction ctrl+space f2
 choices.go:pick backspace enter
 choices.go:choiceKey ctrl+s enter left left right space space
-commands.go:commandKey d e enter f1 h k n o r x
+commands.go:commandKey d delete e enter f1 h k n o r x
 commands.go:preview e f l m r
 commands.go:showCommand a r r
 decisions.go:showDecision p s t
@@ -241,7 +242,7 @@ delivery.go:deliveryKey a c c e enter h j n p r u
 details.go:object d e o
 details.go:repoDetail 2 ctrl+d d e l o
 details.go:taskDetail d h n r
-dialog.go:dialogKey ctrl+s ctrl+s ctrl+v down down end enter enter enter enter enter enter esc home left pgdown pgup right shift+tab shift+tab shift+tab shift+tab shift+tab shift+tab tab tab tab tab tab up up
+dialog.go:dialogKey ctrl+s ctrl+s ctrl+v down down end enter enter enter enter enter enter esc f3 home left pgdown pgup right shift+tab shift+tab shift+tab shift+tab shift+tab shift+tab tab tab tab tab tab up up
 discover.go:discoveryChoices ctrl+d ctrl+g
 forms.go:editTask ctrl+d ctrl+g
 forms.go:release ctrl+d ctrl+g ctrl+r
@@ -253,7 +254,7 @@ mouse.go:mouseKey ctrl+n ctrl+y esc
 navigation.go:input ! 0 1 2 3 4 5 6 7 : ? ctrl+c ctrl+c ctrl+e ctrl+p ctrl+r down end esc esc esc g home i k left left left left pgdown pgup q right right right s shift+left shift+right shift+tab shift+tab shift+w t tab up v
 portfolio.go:guided ctrl+v
 portfolio.go:why o
-project_keys.go:catalogKey / ctrl+c e e enter f j n q r tab u w x
+project_keys.go:catalogKey / ctrl+c e e enter f j n q r u w x
 project_keys.go:projectKey a d e e e e e enter enter enter enter enter enter enter enter enter f h m n n n n r u
 relationships.go:relationshipKey a a b b d e enter enter f l n o o tab tab u v v
 relationships.go:linkDetail a c l t v

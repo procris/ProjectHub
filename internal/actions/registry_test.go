@@ -201,7 +201,7 @@ func TestActionMap(t *testing.T) {
 Use the phrase or stable ID to look up an operation. Keys show the normal
 entry point within the named page. A route opens its owning workflow when a
 selection, draft or confirmation is needed. A project argument selects one
-target; checked cards belong to the selection review. Only rows marked **yes**
+target; checked projects belong to the selection review. Only rows marked **yes**
 are available as saved internal actions.
 
 ` + "`TestRegistry` checks metadata and lookup. `TestValidate` checks argument validation.\n" +
@@ -238,7 +238,8 @@ Arrows, Home/End, PgUp/PgDn, Tab/Shift+Tab, Alt+1–5 and g then 1–5
 move the cursor, scroll or focus controls. Text entry, paste, deletion,
 completion and editor navigation stay with the active input. Enter/Space
 choose an option, Ctrl+S submits the active draft for validation or review,
-and Esc dismisses it. These controls cannot supply consent through arguments.
+F3 opens the full dialog error, and Esc dismisses the active view.
+These controls cannot supply consent through arguments.
 The table lists context-specific operations on those keys separately.
 
 The following source inventory tracks key comparisons, switch cases and
@@ -251,7 +252,7 @@ each change against the table before regenerating with
 	missing := map[string]bool{}
 	for _, line := range strings.Split(strings.TrimSpace(snapshot), "\n") {
 		for _, k := range strings.Fields(line)[1:] {
-			if !known[k] && !slices.Contains(strings.Fields("up down home end pgup pgdown shift+tab g ctrl+home ctrl+end delete backspace ctrl+s ctrl+a ctrl+u"), k) {
+			if !known[k] && !slices.Contains(strings.Fields("up down home end pgup pgdown shift+tab g ctrl+home ctrl+end delete backspace ctrl+s ctrl+a ctrl+u f3"), k) {
 				missing[k] = true
 			}
 		}

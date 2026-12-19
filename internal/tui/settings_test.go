@@ -57,12 +57,11 @@ func TestSettingsAndRestart(t *testing.T) {
 		t.Fatal(view(m))
 	}
 	apply(press(m, "s", "down", "enter", "down", "enter"))
-	apply(press(m, "s", "down", "down", "enter", "down", "enter"))
-	press(m, "s", "down", "down", "down", "enter")
+	press(m, "s", "down", "down", "enter")
 	m.modal.fields[0].input.SetValue("0")
 	apply(press(m, "ctrl+s"))
 	m = start()
-	if !m.list || m.theme != 1 || m.timer() != nil || i18n.Current().Code != "ru" {
+	if m.theme != 1 || m.timer() != nil || i18n.Current().Code != "ru" {
 		t.Fatalf("settings lost: %+v", m.app.Config)
 	}
 	press(m, "s", "enter", "down", "enter")

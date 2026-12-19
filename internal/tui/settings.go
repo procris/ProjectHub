@@ -18,21 +18,12 @@ var themeIDs = []string{"dark", "light", "mono"}
 
 func (m *Model) applyAppearance() {
 	m.theme = max(0, slices.Index(themeIDs, m.app.Config.Theme))
-	m.list = m.app.Config.View == "list"
-	for i := range m.stack {
-		m.stack[i].list = m.list
-	}
 	m.top = 0
 }
 
 func (m *Model) settings() {
 	cfg := m.app.Config
 	themes := []string{i18n.T("Dark"), i18n.T("Light"), i18n.T("Monochrome")}
-	views := []string{i18n.T("Grid"), i18n.T("List")}
-	view := 0
-	if cfg.View == "list" {
-		view = 1
-	}
 	theme := max(0, slices.Index(themeIDs, cfg.Theme))
 	copyModes := []string{i18n.T("Copy on release"), i18n.T("Manual copy (Ctrl+Y)")}
 	copyMode := 0
@@ -46,7 +37,6 @@ func (m *Model) settings() {
 	items := []string{
 		i18n.T("Language packs") + " · " + i18n.Current().Name,
 		i18n.T("Theme") + " · " + themes[theme],
-		i18n.T("Catalog view") + " · " + views[view],
 		i18n.T("Refresh interval") + " · " + refresh,
 		i18n.T("Machine roots"), i18n.T("Diagnostics"),
 		i18n.T("Notifications"),
@@ -56,17 +46,17 @@ func (m *Model) settings() {
 	m.menu(i18n.T("Settings")+" · "+m.app.Machine, items, func(i int) tea.Cmd {
 		parent := m.modal
 		switch i {
-		case 8:
+		case 7:
 			m.menu(i18n.T("Mouse selection"), copyModes, func(index int) tea.Cmd {
 				cfg.ManualCopy = index == 1
 				return m.saveSettings(cfg)
 			})
 			m.modal.idx = copyMode
-		case 7:
+		case 6:
 			m.permissions()
 			m.modal.prev = parent
 			return nil
-		case 6:
+		case 5:
 			n := cfg.Notifications
 			snooze := ""
 			if !n.SnoozeUntil.IsZero() {
@@ -104,12 +94,6 @@ func (m *Model) settings() {
 			})
 			m.modal.idx = theme
 		case 2:
-			m.menu(i18n.T("Catalog view"), views, func(index int) tea.Cmd {
-				cfg.View = []string{"grid", "list"}[index]
-				return m.saveSettings(cfg)
-			})
-			m.modal.idx = view
-		case 3:
 			m.form(i18n.T("Refresh interval"), []string{i18n.T("Seconds (0 = off, 5–86400)")}, []string{strconv.Itoa(cfg.RefreshSeconds)}, func(s []string) tea.Cmd {
 				seconds, err := strconv.Atoi(strings.TrimSpace(s[0]))
 				if err != nil || seconds != 0 && (seconds < 5 || seconds > 86400) {
@@ -118,9 +102,9 @@ func (m *Model) settings() {
 				cfg.RefreshSeconds = seconds
 				return m.saveSettings(cfg)
 			})
-		case 4:
+		case 3:
 			m.editRoots()
-		case 5:
+		case 4:
 			lines := []string{m.app.Home, i18n.T("Machine: ") + m.app.Machine}
 			lines = append(lines, m.app.ConfigProblems...)
 			lines = append(lines, m.C.Diagnostics...)
@@ -212,7 +196,7 @@ func (m *Model) applySettings(app application.App) tea.Cmd {
 	m.app = app
 	m.app.ApplyLanguage()
 	m.deferred = nil
-	if old.Theme != app.Config.Theme || old.View != app.Config.View {
+	if old.Theme != app.Config.Theme {
 		m.applyAppearance()
 	}
 	for _, p := range m.C.Projects {

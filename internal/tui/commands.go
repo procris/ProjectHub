@@ -76,6 +76,11 @@ func (v *canvas) commands(p *Project) {
 	v.hotkeys(v.H-5, 0, help)
 	if v.row < len(v.entries) {
 		e := v.entries[v.row]
+		if e.Hash != "" && e.Path != "" && e.Key != "" {
+			del := i18n.T("Del Delete")
+			v.put(v.H-4, 0, del)
+			v.action(v.H-4, del, "delete")
+		}
 		v.status = e.Path + " · " + Safe(e.Description)
 	}
 	if v.shortcuts.warning != "" {
@@ -131,6 +136,10 @@ func (m *Model) commandKey(p *Project, k string) tea.Cmd {
 		return nil
 	}
 	switch k {
+	case "delete":
+		if e.Hash != "" {
+			m.confirmDeleteCommand(e)
+		}
 	case "e":
 		m.editCommand(p, e)
 	case "o":
@@ -143,6 +152,12 @@ func (m *Model) commandKey(p *Project, k string) tea.Cmd {
 		m.confirm(title, e.Key, func() tea.Cmd { return m.write(func() error { return change(e) }) })
 	}
 	return nil
+}
+
+func (m *Model) confirmDeleteCommand(e command.Entry) {
+	m.confirm(i18n.T("Delete command?"), e.Key+"\n"+e.Path+"\n"+i18n.T("The Markdown file will be permanently deleted."), func() tea.Cmd {
+		return m.write(func() error { return m.app.Commands.Delete(e) })
+	})
 }
 func (m *Model) editCommand(p *Project, e command.Entry) {
 	m.commandBuilder(p, e)

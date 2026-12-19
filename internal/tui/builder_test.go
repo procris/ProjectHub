@@ -232,6 +232,35 @@ func TestBuilderManualRoundTrip(t *testing.T) {
 	}
 }
 
+func TestCommandSaveErrorWrap(t *testing.T) {
+	m := builderFixture(t, command.Entry{})
+	d := m.modal
+	message := "Ошибка: " + strings.Repeat("界", 48) + " конец"
+	d.err = message
+	if s := view(m); !strings.Contains(s, "Ошибка:") || !strings.Contains(s, "конец") || !strings.Contains(s, "[Ctrl+S]") {
+		t.Fatal(s)
+	}
+	m.dialogKey("ctrl+e", nil)
+	ed := d.editor
+	ed.err = message
+	if s := view(m); !strings.Contains(s, "конец") || !strings.Contains(s, "Insert placeholder") {
+		t.Fatal(s)
+	}
+	ed.err = strings.Repeat("long validation error\n", 50) + "last line"
+	if s := view(m); !strings.Contains(s, "F3 Full error") {
+		t.Fatal(s)
+	}
+	m.dialogKey("f3", nil)
+	m.dialogKey("end", nil)
+	if s := view(m); !strings.Contains(s, "last line") {
+		t.Fatal(s)
+	}
+	m.dialogKey("esc", nil)
+	if m.modal != d || d.editor != ed {
+		t.Fatal("lost draft")
+	}
+}
+
 func TestBuilderEditorViewport(t *testing.T) {
 	m := builderFixture(t, command.Entry{})
 	m.dialogKey("ctrl+e", nil)

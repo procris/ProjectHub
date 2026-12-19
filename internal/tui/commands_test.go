@@ -1,6 +1,7 @@
 package tui
 
 import (
+	tea "charm.land/bubbletea/v2"
 	"context"
 	"github.com/procris/ProjectHub/internal/command"
 	. "github.com/procris/ProjectHub/internal/domain"
@@ -13,6 +14,36 @@ import (
 	"testing"
 	"time"
 )
+
+func TestDeleteCustomCommand(t *testing.T) {
+	m, p := shortcutFixture(t)
+	m.W, m.H = 80, 24
+	shortcutDefinition(t, m, "audit", "process\ndisabled: true")
+	m.loadCommands(p)
+	del := tea.KeyPressMsg{Code: tea.KeyDelete}
+	m.Update(del)
+	if m.modal != nil || strings.Contains(view(m), "Del Delete") {
+		t.Fatal("built-in offered deletion")
+	}
+	m.row = 1
+	if !strings.Contains(view(m), "Del Delete") {
+		t.Fatal(view(m))
+	}
+	m.Update(del)
+	if m.modal == nil || !strings.Contains(view(m), "commands/audit.md") {
+		t.Fatal(view(m))
+	}
+	press(m, "enter")
+	if m.modal != nil || len(m.app.Commands.List(p)) != 2 {
+		t.Fatal("default choice must cancel")
+	}
+	m.Update(del)
+	press(m, "tab")
+	m.Update(m.dialogKey("enter", nil)())
+	if m.modal != nil || len(m.app.Commands.List(p)) != 1 {
+		t.Fatal("command still present")
+	}
+}
 
 func TestCommandEnableDisable(t *testing.T) {
 	m, p := shortcutFixture(t)

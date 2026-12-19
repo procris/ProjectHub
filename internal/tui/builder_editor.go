@@ -65,27 +65,38 @@ func (e *sourceEditor) layout(w, h int) ([]sourceRow, int, int) {
 	return rows, min(w-1, x), y
 }
 
+func (e *sourceEditor) viewport(w, h int) ([]string, int) {
+	lines := errorLines(e.err, w-8, h/3)
+	if len(lines) == 0 {
+		lines = []string{""}
+	}
+	return lines, h - 3 - len(lines)
+}
+
 func (v *canvas) drawEditor() {
 	e := v.modal.editor
 	clear(v.lines)
 	clear(v.styles)
-	h := v.H - 4
+	errors, h := e.viewport(v.W, v.H)
+	v.mouseBounds(4, 1+len(errors), v.w-4, h)
 	rows, x, y := e.layout(v.w-4, h)
-	body := make([]string, h+2)
-	body[0] = e.err
+	body := make([]string, v.H-2)
+	copy(body, errors)
 	for i, r := range rows[e.top:min(len(rows), e.top+h)] {
-		body[i+1] = e.source[r.start:r.end]
+		body[i+len(errors)] = e.source[r.start:r.end]
 	}
-	body[h+1] = insertHint() + " · " + i18n.T("Ctrl+S Apply to draft · Esc Back")
+	body[len(body)-1] = insertHint() + " · " + i18n.T("Ctrl+S Apply to draft · Esc Back")
 	title := "Markdown"
 	if e.prompt {
 		title = i18n.T("Prompt")
 	}
 	v.frame(0, 1, v.w, f("%s · %d/%d", title, y+1, len(rows)), body, accent)
-	v.action(h+3, "F2 "+i18n.T("Insert placeholder"), "f2")
-	v.hotkeys(h+3, 0, v.lines[h+2])
-	v.paint(2, 2, v.w-4, failure, background, true)
-	v.cursor = tea.NewCursor(4+x, 2+y-e.top)
+	v.action(v.H-1, "F2 "+i18n.T("Insert placeholder"), "f2")
+	v.hotkeys(v.H-1, 0, v.lines[v.H-2])
+	for i := range errors {
+		v.paint(2+i, 2, v.w-4, failure, background, true)
+	}
+	v.cursor = tea.NewCursor(4+x, 1+len(errors)+y-e.top)
 }
 
 func (m *Model) editorKey(k string, msg tea.Msg) tea.Cmd {
@@ -94,9 +105,10 @@ func (m *Model) editorKey(k string, msg tea.Msg) tea.Cmd {
 	}
 	d := m.modal
 	e := d.editor
+	_, h := e.viewport(m.W, m.H)
 	switch k {
 	case "ctrl+space", "f2":
-		e.layout(m.W-8, m.H-4)
+		e.layout(m.W-8, h)
 		process, ok := e.templateField()
 		if !ok || e.context == nil {
 			e.err = i18n.T("Select a text argument or prompt body")
@@ -133,7 +145,6 @@ func (m *Model) editorKey(k string, msg tea.Msg) tea.Cmd {
 		e.pos = len(e.source)
 		return nil
 	}
-	h := m.H - 4
 	rows, x, y := e.layout(m.W-8, h)
 	left, right := e.pos, e.pos
 	insert := ""

@@ -42,7 +42,7 @@ type Alerts struct {
 }
 
 func DefaultSettings() Settings {
-	return Settings{Doc: Doc{Schema: 1, Kind: "settings", ID: "app"}, Language: "en", Theme: "dark", View: "grid", RefreshSeconds: 60}
+	return Settings{Doc: Doc{Schema: 1, Kind: "settings", ID: "app"}, Language: "en", Theme: "dark", View: "list", RefreshSeconds: 60}
 }
 
 type Machine struct {

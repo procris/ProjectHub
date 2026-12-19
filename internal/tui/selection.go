@@ -26,9 +26,9 @@ func (m *Model) selectProjects() {
 }
 
 func (m *Model) catalogRange(n int) (int, int) {
-	cols, size := m.cols(), m.capacity()
+	size := m.capacity()
 	row := min(m.row, n-1)
-	start := max(0, min(m.top, row/cols*cols), (row/cols-size/cols+1)*cols)
+	start := max(0, min(m.top, row), row-size+1)
 	return start, min(start+size, n)
 }
 

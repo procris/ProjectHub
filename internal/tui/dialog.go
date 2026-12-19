@@ -142,6 +142,17 @@ func (m *Model) dialogKey(k string, msg tea.Msg) tea.Cmd {
 	if d.wait {
 		return nil
 	}
+	if k == "f3" {
+		message := d.err
+		if d.editor != nil {
+			message = d.editor.err
+		}
+		if message != "" {
+			m.details(i18n.T("Error"), message)
+			m.modal.prev = d
+			return nil
+		}
+	}
 	if d.palette != nil && d.palette.key(m, k, msg) {
 		return nil
 	}
@@ -276,6 +287,19 @@ func wrapped(lines []string, w int) []string {
 	}
 	return out
 }
+func errorLines(message string, w, limit int) []string {
+	if message == "" {
+		return nil
+	}
+	lines := wrapped([]string{"× " + message}, w)
+	limit = max(1, limit)
+	if len(lines) > limit {
+		lines = lines[:limit]
+		lines[limit-1] = "… " + i18n.T("F3 Full error")
+	}
+	return lines
+}
+
 func (v *canvas) drawDialog() {
 	d := v.modal
 	if d.actionInput != nil {
@@ -283,7 +307,6 @@ func (v *canvas) drawDialog() {
 		return
 	}
 	if d.editor != nil {
-		v.mouseBounds(4, 2, v.w-4, v.H-4)
 		v.drawEditor()
 		return
 	}
@@ -351,12 +374,12 @@ func (v *canvas) drawDialog() {
 		body = wrapped(d.lines, n)
 		footer = append(footer, i18n.T("↑↓ Scroll · Esc Back"))
 	}
-	if d.err != "" {
-		footer = append(footer, "× "+d.err)
-	}
+	controls := len(footer) - 1
 	if d.wait {
 		footer = append(footer, i18n.T("Working…"))
 	}
+	errLines := errorLines(d.err, n, v.H-14-len(footer))
+	footer = append(footer, errLines...)
 	size := max(1, v.H-10-len(footer))
 	if focus >= 0 {
 		d.scroll = max(0, min(focus, max(d.scroll, focus-size+5)))
@@ -376,10 +399,14 @@ func (v *canvas) drawDialog() {
 		v.paint(j, x, w, text, background, false)
 	}
 	v.frame(x, y, w, d.title, lines, accent)
+	controlY := y + len(lines) - len(footer) + 1 + controls
 	for i, line := range footer {
-		if i == 0 && d.hint != "" || i == len(footer)-1 && d.err == "" && !d.wait {
+		if i == 0 && d.hint != "" || i == controls {
 			v.hotkeys(y+len(lines)-len(footer)+1+i, x+2, line)
 		}
+	}
+	for i := range errLines {
+		v.paint(y+len(lines)-len(errLines)+1+i, x+2, n, failure, background, true)
 	}
 	if d.palette != nil && d.palette.prefix != "" {
 		v.paint(y, x+3, 3, special, 0, true)
@@ -420,16 +447,12 @@ func (v *canvas) drawDialog() {
 	}
 	if d.kind == "confirm" || d.kind == "init" {
 		split := 10 + width(i18n.T("Back"))
-		v.click(x, y+len(lines), split, 1, "back", 0, 0)
-		v.click(x+split, y+len(lines), width(i18n.T("Confirm"))+2, 1, "forward", 1, 0)
+		v.click(x, controlY, split, 1, "back", 0, 0)
+		v.click(x+split, controlY, width(i18n.T("Confirm"))+2, 1, "forward", 1, 0)
 	}
 	if d.kind == "form" {
-		j := y + len(lines)
-		if d.err != "" {
-			j--
-		}
-		v.click(x, j, 22, 1, "ctrl+s", 0, 0)
-		v.click(x+22, j, 19, 1, "esc", 0, 0)
+		v.click(x, controlY, 22, 1, "ctrl+s", 0, 0)
+		v.click(x+22, controlY, 19, 1, "esc", 0, 0)
 	}
 	// Only the modal layer consumes pointer events.
 	v.put(v.H-1, 0, fit(map[string]string{"form": i18n.T("Tab Fields   Ctrl+S Review / save   Esc Cancel"), "menu": i18n.T("↑↓ Select   Enter Open   Esc Back"), "details": i18n.T("↑↓ Scroll   Esc Back"), "init": i18n.T("Tab Select   Enter Accept   Esc Quit"), "confirm": i18n.T("Tab Select   Enter Accept   Esc Back")}[d.kind], v.w))

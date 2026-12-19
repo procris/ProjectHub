@@ -1,6 +1,6 @@
 # ProjectHub 0.8.0
 
-ProjectHub is a local catalog of projects, resources, tasks and actual releases. The TUI and CLI use the same Markdown files and default to English. Use a terminal at least 80×24, or 120×36 for a three-column grid. Building requires the Go version in `go.mod`. Repository checks require Git on PATH. The application builds without CGO.
+ProjectHub is a local catalog of projects, resources, tasks and actual releases. The TUI and CLI use the same Markdown files and default to English. Use a terminal at least 80×24. Building requires the Go version in `go.mod`. Repository checks require Git on PATH. The application builds without CGO.
 
 ```sh
 go build ./cmd/phub
@@ -13,7 +13,7 @@ In Windows Terminal use `.\phub.exe` and Windows paths. Without `--home`, Projec
 
 ## Keyboard commands and release checks
 
-* From the catalog, press **Ctrl+E**, type **c**, press **Tab**, type **t**, press **Right**, then **Enter**. This opens a task draft for the highlighted project, even with other cards checked. **?** searches the [action map](docs/action-map.md); Enter in that browser inserts a phrase. Try `create task --title "Update dependencies" --priority high`.
+* From the catalog, press **Ctrl+E**, type **c**, press **Tab**, type **t**, press **Right**, then **Enter**. This opens a task draft for the highlighted project, even with other projects checked. **?** searches the [action map](docs/action-map.md); Enter in that browser inserts a phrase. Try `create task --title "Update dependencies" --priority high`.
 * **6 → N** adds Process, Workflow, Prompt or Internal commands. [Two ready-to-use examples](docs/commands.md#interactive-commands) cover task creation and separate-terminal OpenCode. In the builder, **Ctrl+E** still edits Markdown.
 * Select **push git** on page **6**, press **K**, enter `GP`, then **Ctrl+S**. **Ctrl+P → Ctrl+G → Ctrl+P** opens the normal preview. No push happens until you approve it. The pair is optional. **F1** in the palette shows assignments.
 * If a release shows **Recorded · comparison unavailable**, inspect **2 → H**, then **2 → D**. [Check and repair the path](docs/release-troubleshooting.md) before considering any ledger change. There is no `lstat` program to install.
@@ -65,7 +65,7 @@ See [Relationships and transfer recovery](docs/relationships.md) and [v0.5 verif
 
 Press **S → Language packs**, select Russian (`ru`) and press Enter to switch immediately. Select English (`en`) to switch back. The build includes [ru.yaml](internal/i18n/packs/ru.yaml). The language also applies to subsequent CLI runs. Commands, JSON keys, stored status values and user content stay unchanged.
 
-**Settings** includes **Theme** (`dark`, `light`, `mono`), **Catalog view** (`grid`, `list`) and **Refresh interval** (5–86400 seconds, 0 disables automatic checks). Preferences are saved in `settings.md` under `--home`. Defaults: `en`, `dark`, `grid`, 60 seconds. T and Tab change the view for the current session.
+**Settings** includes **Theme** (`dark`, `light`, `mono`) and **Refresh interval** (5–86400 seconds, 0 disables automatic checks). Preferences are saved in `settings.md` under `--home`. Defaults: `en`, `dark`, 60 seconds. T changes the theme for the current session. The catalog always displays a list, including when older settings specify `view: grid`.
 
 To add a language without rebuilding, save a UTF-8 file such as `de.yaml`:
 
@@ -85,7 +85,7 @@ The filename stem must match `code` (e.g. `de` or `pt-br`). `en` and `ru` are re
 
 ## Controls
 
-* **Catalog.** N creates a project, E edits it. Set `stage: archived` to archive. To restore, choose F → Archived and change the stage. `/` starts live search, Esc cancels. Navigate with arrows, Home/End and PgUp/PgDn. Tab switches grid/list at widths of 90 or more. Enter opens a project, Q quits.
+* **Catalog.** N creates a project, E edits it. Set `stage: archived` to archive. To restore, choose F → Archived and change the stage. `/` starts live search, Esc cancels. Navigate with ↑/↓, Home/End and PgUp/PgDn. Press Enter or click a project name to open it. Q quits.
 * **Settings (S).** Under Machine roots, enter one mapping per line, e.g. `code=/absolute/path` or `docs=C:\Documents`. `root://code/service` resolves under `code`. Absolute paths also work. `?` and `doctor` show the machine ID from `PHUB_MACHINE` or the hostname. S also opens diagnostics.
 * **Project.** 1 overview, 2 releases, 3 tasks, 4 agent, 6 commands, 7 history. 0 returns to the catalog, Esc goes back. Tab and Shift+Tab move between overview sections. For repositories and resources, N adds, E edits, Enter shows details, O opens the system handler and D unlinks after confirmation. Files and history remain intact. L loads the full commit list for a repository. Use ←/→ to filter history.
 * **Tasks.** N creates, E edits, M changes status. F filters, including ideas, completed and archived tasks. Open statuses: `todo`, `doing`, `review`. In the form Ctrl+G and Ctrl+D toggle repository and resource links. Use `## Acceptance Criteria`, `- [ ]` and `- [x]` in Markdown. Legacy Russian acceptance headings are recognized in every interface language. Enter inserts a newline in multiline fields.
@@ -132,7 +132,7 @@ Open **! Attention** to see unstaged paths in a local changes warning. Press **E
 
 When linking a repository, specify a local branch such as `refs/heads/main`, tracking (`yes` or `no`), a target (usually `production`) and a criterion (`deploy`, `package` or `tag`). Enter `never` if nothing has shipped. A blank field without records means unknown. For an existing release enter the known SHA and time via 2 → R. Use the actual version and release time. **Confirmation does not deploy anything.**
 
-By default comparison includes all tracked files. Working tree changes appear separately. ProjectHub checks the tracked local branch even when HEAD points elsewhere. A revert that restores the relevant tree produces `equivalent`. “Mixed release state” groups repositories by target; only an approved plan establishes joint delivery. Passive inspection never runs fetch, checkout, commit or push. Without Git, cards and tasks remain available and linked repositories report diagnostics. Checks skip repositories with local `clean`/`process` filters for safety. Submodule contents are not scanned separately.
+By default comparison includes all tracked files. Working tree changes appear separately. ProjectHub checks the tracked local branch even when HEAD points elsewhere. A revert that restores the relevant tree produces `equivalent`. “Mixed release state” groups repositories by target; only an approved plan establishes joint delivery. Passive inspection never runs fetch, checkout, commit or push. Without Git, projects and tasks remain available and linked repositories report diagnostics. Checks skip repositories with local `clean`/`process` filters for safety. Submodule contents are not scanned separately.
 
 ## Release coordination
 

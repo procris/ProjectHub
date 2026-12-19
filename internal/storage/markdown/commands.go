@@ -11,6 +11,17 @@ import (
 
 // Command files never enter the workspace recovery queue.
 func (s Store) WriteCommandFile(path, before, data string) error {
+	return s.changeCommandFile(path, before, &data)
+}
+
+func (s Store) DeleteCommandFile(path, before string) error {
+	if before == "" || strings.HasPrefix(path, "runs/") {
+		return errors.New(i18n.T("Invalid document"))
+	}
+	return s.changeCommandFile(path, before, nil)
+}
+
+func (s Store) changeCommandFile(path, before string, data *string) error {
 	parts := strings.Split(strings.TrimSuffix(path, ".md"), "/")
 	bad := errors.New(i18n.T("Invalid document"))
 	if !strings.HasSuffix(path, ".md") {
@@ -29,8 +40,10 @@ func (s Store) WriteCommandFile(path, before, data string) error {
 	default:
 		return bad
 	}
-	if _, _, _, err := parse([]byte(data)); err != nil {
-		return err
+	if data != nil {
+		if _, _, _, err := parse([]byte(*data)); err != nil {
+			return err
+		}
 	}
 	return s.locked(func(root *os.Root) error {
 		if _, err := root.Stat("workspace.md"); err != nil {
@@ -48,7 +61,21 @@ func (s Store) WriteCommandFile(path, before, data string) error {
 			}
 			current += "/"
 		}
-		return (mutation{path, before, data}).apply(root)
+		if data == nil {
+			info, err := root.Lstat(path)
+			if err != nil || !info.Mode().IsRegular() {
+				return bad
+			}
+			content, err := root.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			if hash(content) != before {
+				return errors.New(i18n.T("Write conflict: press Esc and reload with R"))
+			}
+			return root.Remove(path)
+		}
+		return (mutation{path, before, *data}).apply(root)
 	})
 }
 func SplitDocument(data []byte) (string, string, error) {

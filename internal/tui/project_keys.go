@@ -17,8 +17,6 @@ func (m *Model) catalogKey(k string) tea.Cmd {
 		return nil
 	case "q", "ctrl+c":
 		return tea.Quit
-	case "tab":
-		return m.builtin("toggle catalog", nil)
 	case "r":
 		return m.builtin("refresh catalog", nil)
 	case "/":

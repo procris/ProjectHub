@@ -4,9 +4,9 @@ Open a project and press **6**, or use **Ctrl+P** or **:** on a highlighted proj
 
 ## Catalog actions
 
-**Ctrl+E** opens the action input on the catalog grid or list. Start `create task`, accept one word at a time with Tab or Right, and press Enter to open the form. Up/Down cycles alternatives. Brackets distinguish the completion under `NO_COLOR`. A partial phrase does not run. **?** opens the searchable [reference](action-map.md); Enter inserts the chosen phrase, Esc restores the draft. Inside a quoted value `?` is literal. English phrases work in both language packs.
+**Ctrl+E** opens the action input on the project list. Start `create task`, accept one word at a time with Tab or Right, and press Enter to open the form. Up/Down cycles alternatives. Brackets distinguish the completion under `NO_COLOR`. A partial phrase does not run. **?** opens the searchable [reference](action-map.md); Enter inserts the chosen phrase, Esc restores the draft. Inside a quoted value `?` is literal. English phrases work in both language packs.
 
-Use `create task --project api --title "Review dependencies" --priority high` for one project. Prefer exact IDs when names repeat. `record release --repo backend` opens the normal stream chooser or draft. For an exact stream use `--stream backend/default/production/deploy`. `select matching` adds matches to the review set. Singular actions never distribute tasks to checked cards.
+Use `create task --project api --title "Review dependencies" --priority high` for one project. Prefer exact IDs when names repeat. `record release --repo backend` opens the normal stream chooser or draft. For an exact stream use `--stream backend/default/production/deploy`. `select matching` adds matches to the review set. Singular actions never distribute tasks to checked projects.
 
 ## Palette shortcuts
 
@@ -72,6 +72,8 @@ Use **F2 Insert placeholder** or **Ctrl+Space** in a supported field or editor. 
 ## Define a command
 
 Use **N** to create, **E** to edit, **O** to open the file, **D** to disable or enable the selected command, **R** to reload, **H** for runs and **X** to revoke session trust. Enabling validates the definition without running it. If validation fails, use **E** to correct the definition and try again. Keep the form ID, scope and front matter consistent. Built-ins are read-only. You can also use an external editor.
+
+Press **Del** on a custom command and check the path before confirming permanent deletion. This removes its Markdown file only. Run history and shortcut assignments remain. Save errors wrap in the form and Markdown editor. Press **F3** to scroll through a long error and **Esc** to return to the draft.
 
 ### Builder and Bash example
 

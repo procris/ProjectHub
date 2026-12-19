@@ -25,14 +25,14 @@ func selectionFixture(ids ...string) *Model {
 
 func TestSelectionPageAndMouse(t *testing.T) {
 	m := selectionFixture("a", "b", "c", "d", "e", "f", "g", "h")
-	for _, list := range []bool{false, true} {
-		m.list = list
+	for _, w := range []int{80, 120} {
+		m.W = w
 		m.row, m.top = 0, 0
 		m.input("space", nil)
 		m.View()
 		box := slices.IndexFunc(m.hits, func(h hit) bool { return h.key == "checkbox" && h.row == 1 })
 		if box < 0 {
-			t.Fatal("missing checkbox", list)
+			t.Fatal("missing checkbox", w)
 		}
 		m.mouse(m.hits[box].x, m.hits[box].y)
 		if len(m.picks) != 2 || m.picks[1].id != "b" || m.modal != nil {

@@ -87,7 +87,7 @@ func TestFrames(t *testing.T) {
 				}
 			}
 			for line, label := range map[string]map[int]string{
-				"D01":  {9: "┌─ ▶ 01 ", 21: "┌─ 04 "},
+				"D01":  {8: "Project", 9: "▶ project-0", 14: "project-5", 28: "Next step"},
 				"D01s": {8: "Project", 9: "▶ project-0", 16: "Next step"},
 				"P01":  {4: "▸ 1 Overview", 9: "Needs attention", 14: "01 Repositories", 23: "02 Resources"},
 				"R01":  {4: "▸ 2 Releases", 7: "RELEASE STATUS", 16: "▶ r"},
@@ -96,15 +96,6 @@ func TestFrames(t *testing.T) {
 			}[c.name] {
 				if !strings.Contains(got[line-1], label) {
 					t.Errorf("%d: expected %q in %q", line, label, got[line-1])
-				}
-			}
-			if c.name == "D01" {
-				for _, i := range []int{8, 20} {
-					for _, col := range []int{2, 42, 81} {
-						if []rune(got[i])[col] != '┌' {
-							t.Error(got[i])
-						}
-					}
 				}
 			}
 		})

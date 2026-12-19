@@ -30,7 +30,6 @@ type position struct {
 	source                                             historySource
 	releaseView, environment                           string
 	row, block, top                                    int
-	list                                               bool
 }
 type hit struct {
 	x, y, w, h int
@@ -97,20 +96,8 @@ func window(index, n, size int) int { return max(0, min(index-size+1, n-size)) }
 func (m *Model) visible() []*Project {
 	return m.matches()
 }
-func (m *Model) cols() int {
-	if m.list || m.W < 90 {
-		return 1
-	}
-	if m.W < 120 {
-		return 2
-	}
-	return 3
-}
 func (m *Model) capacity() int {
-	if m.cols() == 1 {
-		return max(1, m.H-18)
-	}
-	return max(1, (m.H-12)/12) * m.cols()
+	return max(1, m.H-18)
 }
 func (m *Model) age(t time.Time, clock bool) string {
 	if t.IsZero() {
@@ -202,7 +189,7 @@ func (v *canvas) action(y int, label, key string) {
 }
 
 // Only scan UI hints, never editor contents, paths or project data.
-var shortcutToken = regexp.MustCompile(`\[(?:[A-Za-z0-9+!?/]+)\]|\^[A-Z][A-Z_]|(?:Ctrl\+|Alt\+|Shift\+)+(?:[A-Za-z0-9]+|[←→↑↓]+)|\b(?:Tab|Enter|Esc|Space|Backspace|Home|End|PgUp|PgDn|F[0-9]+|[A-Za-z0-9])\b|[←→↑↓]+|[!?/:]`)
+var shortcutToken = regexp.MustCompile(`\[(?:[A-Za-z0-9+!?/]+)\]|\^[A-Z][A-Z_]|(?:Ctrl\+|Alt\+|Shift\+)+(?:[A-Za-z0-9]+|[←→↑↓]+)|\b(?:Tab|Enter|Esc|Space|Backspace|Del|Home|End|PgUp|PgDn|F[0-9]+|[A-Za-z0-9])\b|[←→↑↓]+|[!?/:]`)
 
 func (v *canvas) hotkeys(y, x int, hint string) {
 	for _, match := range shortcutToken.FindAllStringIndex(hint, -1) {
@@ -436,21 +423,12 @@ func (v *canvas) catalog() {
 		query = i18n.T("Search projects and tags…")
 	}
 	buttons := i18n.T("[I] Inbox") + "   " + i18n.T("[S] Settings") + "   " + i18n.T("[F] Filter")
-	cols := v.cols()
-	if v.W >= 90 {
-		if cols == 1 {
-			buttons += i18n.T("   [Tab] Grid")
-		} else {
-			buttons += i18n.T("   [Tab] List")
-		}
-	}
 	buttons = i18n.T("[J] New from projects") + "  " + buttons
 	v.put(6, 0, pair("/ "+query, buttons, v.w))
 	v.action(6, i18n.T("[J] New from projects"), "j")
 	v.action(6, i18n.T("[S] Settings"), "s")
 	v.action(6, i18n.T("[I] Inbox"), "i")
 	v.action(6, i18n.T("[F] Filter"), "f")
-	v.action(6, "[Tab]", "tab")
 	v.action(6, "/", "/")
 	v.put(7, 0, dash(v.w))
 	v.paint(7, 0, v.w, border, 0, false)
@@ -506,88 +484,34 @@ func (v *canvas) catalog() {
 	}
 	row := min(v.row, n-1)
 	start, end := v.catalogRange(n)
-	if cols == 1 {
-		offset := 0
-		if v.selecting {
-			offset = 4
-		} else {
-			v.help = i18n.T("↑↓ Select   Enter Open   / Search   N Create   ! Attention   ? Help")
-		}
-		v.put(8, 0, spaces(2+offset)+fit(i18n.T("Project"), 23-offset)+fit(i18n.T("Updated"), 10)+fit(i18n.T("Tasks"), 9)+i18n.T("Status"))
-		for i := start; i < end; i++ {
-			p := ps[i]
-			s := summary(p)
-			if match := matchLine(report, i); match != "" {
-				s = match
-			}
-			y := 9 + i - start
-			v.table(y, spaces(offset)+fit(v.displayName(p), 23-offset)+fit(v.age(p.Activity, false), 10)+fit(fmt.Sprint(len(p.Filter(""))), 9)+s, i)
-			if v.selecting {
-				v.projectCheckbox(2, y, i, p.ID)
-			}
-			v.paint(y, 44, width(s), signal(s), 0, false)
-		}
-		p := ps[row]
-		v.frame(0, v.H-8, v.w, i18n.T("Next step · ")+p.Title, []string{p.Next, label(p.Stage) + counts(p) + " " + v.resumeHint(p)}, border)
-		return
+	offset := 0
+	if v.selecting {
+		offset = 4
+	} else {
+		v.help = i18n.T("↑↓ Select   Enter Open   / Search   N Create   ! Attention   ? Help")
 	}
-	space := v.w - (cols-1)*2
+	v.put(8, 0, spaces(2+offset)+fit(i18n.T("Project"), 23-offset)+fit(i18n.T("Updated"), 10)+fit(i18n.T("Tasks"), 9)+i18n.T("Status"))
 	for i := start; i < end; i++ {
-		col := (i - start) % cols
-		w := space / cols
-		x := col*(w+2) + min(col, space%cols)
-		if col < space%cols {
-			w++
-		}
-		v.card(ps[i], x, 9+12*((i-start)/cols), w, i)
-		if v.selecting {
-			v.projectCheckbox(x+w-6, 9+12*((i-start)/cols), i, ps[i].ID)
-		}
+		p := ps[i]
+		s := summary(p)
 		if match := matchLine(report, i); match != "" {
-			v.put(12+12*((i-start)/cols), x+2, fit(match, w-4))
+			s = match
 		}
+		y := 9 + i - start
+		v.table(y, spaces(offset)+fit(v.displayName(p), 23-offset)+fit(v.age(p.Activity, false), 10)+fit(fmt.Sprint(len(p.Filter(""))), 9)+s, i)
+		if v.selecting {
+			v.projectCheckbox(2, y, i, p.ID)
+		} else {
+			v.click(2, y, 23, 1, "open", i, -1)
+		}
+		v.paint(y, 44, width(s), signal(s), 0, false)
 	}
+	p := ps[row]
+	v.frame(0, v.H-8, v.w, i18n.T("Next step · ")+p.Title, []string{p.Next, label(p.Stage) + counts(p) + " " + v.resumeHint(p)}, border)
 }
 func counts(p *Project) string {
 	return " · " + i18n.Count(len(p.Active()), "repo", "repos") + " · " + i18n.Count(len(p.Docs()), "doc", "docs")
 }
-func (v *canvas) card(p *Project, x, y, w, i int) {
-	color := border
-	title := f("%02d", i+1)
-	if i == v.row {
-		title = "▶ " + title
-		color = accent
-	}
-	n := w - 4
-	lines := make([]string, 9)
-	lines[0] = pair(v.displayName(p), v.age(p.Activity, false), n)
-	lines[1] = label(p.Stage)
-	if hint := v.resumeHint(p); hint != "" {
-		lines[1] = pair(lines[1], hint, n)
-	}
-	if len(p.Uses)+len(p.UsedBy) > 0 {
-		lines[2] = f(i18n.T("Uses %d · Used by %d"), len(p.Uses), len(p.UsedBy))
-	}
-	copy(lines[3:5], strings.Split(ansi.Hardwrap(Safe(p.Next), n, true), "\n"))
-	lines[6] = i18n.Count(len(p.Filter("")), "task", "tasks") + counts(p)
-	lines[8] = summary(p)
-	if len(p.Reasons) > 1 {
-		lines[7] = lines[8]
-		lines[8] = p.Reasons[1].Short
-		if len(p.Reasons) > 2 {
-			lines[8] = pair(lines[8], f("+%d", len(p.Reasons)-2), n)
-		}
-	}
-	v.frame(x, y, w, title, lines, color)
-	v.paint(y+1, x+2, n, text, 0, true)
-	v.paint(y+2, x+2, n, muted, 0, false)
-	v.paint(y+7, x+2, n, info, 0, false)
-	for _, j := range []int{7, 8} {
-		v.paint(y+j+1, x+2, n, signal(lines[j]), 0, false)
-	}
-	v.click(x, y, w, 11, "open", i, -1)
-}
-
 func pages() []string {
 	return []string{"1 " + i18n.T("Overview"), "2 " + i18n.T("Releases"), "3 " + i18n.T("Tasks"), "4 " + i18n.T("Agent"), "5 " + i18n.T("Relationships"), "6 " + i18n.T("Commands"), "7 " + i18n.T("History")}
 }

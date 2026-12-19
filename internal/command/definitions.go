@@ -305,6 +305,12 @@ func (s *Service) Save(project, repo, id, scope, text, hash string) error {
 	}
 	return s.Store.WriteCommandFile(path, hash, text)
 }
+func (s *Service) Delete(e Entry) error {
+	if e.Key == "" || e.Key == Builtin || e.Path == "" || e.Hash == "" {
+		return errors.New("READ_ONLY")
+	}
+	return s.Store.DeleteCommandFile(e.Path, e.Hash)
+}
 func (s *Service) Disable(e Entry) error {
 	return s.setDisabled(e, true)
 }
