@@ -88,58 +88,58 @@ func (v *canvas) banner(p *Project, r Repo, y int, overview bool) {
 func (v *canvas) overview(p *Project) {
 	v.status = pair("→ "+p.Next, p.Title, v.w)
 	v.help = i18n.T("I Inbox") + "    " + i18n.T("Esc Back    Tab Block    Enter Open    0 Projects    ! Attention    ? Help")
-	v.put(6, 0, pair(p.Title, label(p.Stage), v.w))
-	v.put(7, 0, Safe(p.Body))
 	base := 9
-	wide := v.W >= 100
 	w := v.w
-	if wide {
-		w = (w - 2) / 2
+	// At 36 rows all five sections fit by using the space above the tabs.
+	compact := v.H < 40 || v.block == 0 && v.H < 42
+	if compact {
+		base = 5
+		v.put(3, 0, pair(v.stack(p.ID)+" · "+label(p.Stage)+"   "+p.Body, "g 1–5", w))
+		v.styles[4] = nil
+		v.put(5, 0, spaces(w))
+		v.footerRow = v.H - 2
+	} else {
+		v.put(6, 0, pair(p.Title+" · "+v.stack(p.ID), label(p.Stage), v.w))
+		v.put(7, 0, pair(p.Body, "g 1–5", v.w))
 	}
 	if len(p.Reasons) > 0 {
-		if v.H >= 36 && wide || v.block == 0 {
+		if v.H >= 45 || v.block == 0 {
 			var r Repo
 			if rp := p.Repo(p.Reasons[0].Repo); rp != nil {
 				r = *rp
 			}
-			v.banner(p, r, 9, true)
-			base += 5
+			v.banner(p, r, base, true)
+			base += 4
+			if !compact {
+				base++
+			}
 		}
 	}
 	repos, docs, tasks, events := p.Active(), p.Docs(), p.Filter(""), feed(p, historyAll)
 	focused := max(1, v.block) - 1
-	visible := max(1, (v.H-4-base+2)/9)
-	top := max(0, overviewBlocks[focused].line-visible+1)
-	if !wide {
-		top = max(0, focused-visible+1)
-	}
-	if wide && top+visible <= overviewBlocks[len(overviewBlocks)-1].line || !wide && top+visible < len(overviewBlocks) {
-		v.put(7, 0, pair(p.Body, i18n.T("↓ Alt+5 Env · g 1–5"), v.w))
-	}
-	for b, desc := range overviewBlocks {
+	available := v.footerRow - base
+	top := max(0, focused-max(0, (available-8)/5))
+	y := base
+	for _, desc := range overviewBlocks[top:] {
 		block := desc.id
-		x, y := 0, base
-		if wide {
-			x = desc.col * (w + 2)
-			y += 9 * (desc.line - top)
-		} else {
-			y += 9 * (b - top)
+		x, limit := 0, 3
+		if v.block == block {
+			limit = desc.limit
 		}
-		if y < base || y+7 > v.H-4 {
-			continue
+		if y+limit+1 >= v.footerRow {
+			break
 		}
-		lines := make([]string, 6)
+		lines := make([]string, limit+1)
 		n := w - 4
 		count := len(desc.ids(p))
 		title := desc.header(count, w)
 		switch block {
 		case 1:
-			for i, r := range repos[:min(3, count)] {
+			for i, r := range repos[:min(limit, count)] {
 				s := repoStatus(r)
 				lines[i] = "◆ " + fit(r.Title, min(14, n/3)) + " · " + s
 			}
-			if count > 0 {
-				lines[3] = dash(n)
+			if count > 0 && count <= limit {
 				if log := repos[0].Log; len(log) > 0 {
 					c := log[0]
 					name := strings.TrimPrefix(c.Title, "feat: ")
@@ -147,14 +147,15 @@ func (v *canvas) overview(p *Project) {
 						rr := []rune(name)
 						name = strings.ToUpper(string(rr[0])) + string(rr[1:])
 					}
-					lines[4] = pair(repos[0].Prefix(c.SHA)+"  "+name, v.age(c.At, false), n)
+					lines[count] = pair(repos[0].Prefix(c.SHA)+"  "+name, v.age(c.At, false), n)
+					v.paint(y+1+count, 2, width(repos[0].Prefix(c.SHA)), metadata, 0, false)
 				}
 			}
-			if count > 3 {
-				lines[4] = f(i18n.T("%d more repositories →"), count-3)
+			if count > limit {
+				lines[limit] = f(i18n.T("%d more repositories →"), count-limit)
 			}
 		case 2:
-			for i, d := range docs[:min(3, count)] {
+			for i, d := range docs[:min(limit, count)] {
 				typ := strings.ToUpper(d.Type)
 				if d.Type == "obsidian" {
 					typ = "OBS"
@@ -170,68 +171,78 @@ func (v *canvas) overview(p *Project) {
 				}
 				lines[i] = pair(fit(typ, 5)+d.Title, s, n)
 			}
-			if count > 3 {
-				lines[4] = i18n.T("more: ") + i18n.Count(count-3, "document", "documents") + " →"
+			if count > limit {
+				lines[limit] = i18n.T("more: ") + i18n.Count(count-limit, "document", "documents") + " →"
 			}
 		case 3:
-			for i, t := range tasks[:min(3, count)] {
+			for i, t := range tasks[:min(limit, count)] {
 				lines[i] = pair(map[string]string{"doing": "● ", "todo": "○ ", "review": "◇ "}[t.Status]+t.Title, strings.ToUpper(t.ID), n)
 			}
-			lines[3] = dash(n)
-			lines[4] = i18n.T("[3] All tasks →")
+			lines[limit] = i18n.T("[3] All tasks →")
 		case 4:
-			for i, e := range events[:min(4, count)] {
-				lines[i] = v.age(e.at, true) + "  " + sourceName(e.source) + " · " + e.obj
+			for i, e := range events[:min(limit, count)] {
+				lines[i] = v.age(e.at, true) + "  " + sourceName(e.source) + " · " + e.obj + "  " + e.msg
 				if e.source == "RELEASE" {
 					lines[i] += " " + e.detail
 				}
 			}
-			lines[4] = i18n.T("[7] Full history →")
+			lines[limit] = i18n.T("[7] Full history →")
 		case 5:
-			for i, e := range p.Endpoints[:min(count, 3)] {
+			for i, e := range p.Endpoints[:min(count, limit)] {
 				lines[i] = v.envLine(e)
 			}
-			lines[4] = i18n.T("All endpoints →")
+			lines[limit] = i18n.T("All endpoints →")
 		}
 		if count == 0 && block != 4 {
 			lines[0] = i18n.T("[N] Add")
 		}
-		color := border
+		color := muted
 		if v.block == block {
 			color = accent
 			row := v.row
 			if row == min(desc.limit, count) && (desc.alwaysMore || count > desc.limit) {
-				row = 4
+				row = limit
 			}
 			v.paint(y+1+row, x+2, n, text, selection, false)
 			if row < len(lines) {
 				lines[row] = "▶ " + ansi.Truncate(lines[row], n-2, "")
 			}
 		}
-		v.frame(x, y, w, title, lines, color)
-		v.hotkeys(y, x+3, strings.Fields(title)[0])
+		v.put(y, 0, "── "+title+" ──")
+		v.paint(y, 0, w, color, 0, true)
+		v.hotkeys(y, x+3, f("[g %d]", block))
 		v.hotkeys(y, x+w-3-width(i18n.T(desc.action)), i18n.T(desc.action))
 		if count == 0 && block != 4 {
 			v.hotkeys(y+1, x+2, lines[0])
 		}
 		if block == 3 || block == 4 {
-			v.hotkeys(y+5, x+2, lines[4])
+			v.hotkeys(y+1+limit, x+2, lines[limit])
 		}
 		v.click(x, y, w, 1, "heading", 0, block)
 		aw := width(i18n.T(desc.action))
 		v.click(x+w-3-aw, y, aw, 1, "header-action", 0, block)
 		for i, s := range lines {
+			v.put(y+i+1, 2, fit(s, n))
 			if s != "" && s != dash(n) {
-				if block != 1 || i != 4 || count > 3 {
-					v.click(x, y+1+i, w, 1, "block", i, block)
+				if block != 1 || i != count || count == 0 {
+					row := i
+					if i == limit {
+						row = min(desc.limit, count)
+					}
+					if i == limit && !desc.alwaysMore && count <= desc.limit {
+						v.click(x, y+1+i, w, 1, "objects", 0, block)
+					} else {
+						v.click(x, y+1+i, w, 1, "block", row, block)
+					}
 				}
-				if block == 2 && i < 3 {
+				if block == 2 && i < min(limit, count) {
 					if parts := strings.Fields(strings.TrimPrefix(s, "▶ ")); len(parts) > 0 {
 						v.paint(y+i+1, x+2, width(parts[0]), map[string]role{"OBS": special, "PDF": failure, "MD": info}[parts[0]], 0, true)
 					}
 				}
 			}
 		}
+		y += len(lines) + 1
 	}
 }
 func (v *canvas) releases(p *Project) {
@@ -310,19 +321,23 @@ func (v *canvas) releases(p *Project) {
 			lines[2] = releaseFact(r)
 		}
 	} else if r.Count > 0 && r.Last.SHA != "" {
+		v.paint(y+1, 2, width(r.Prefix(r.Last.SHA)+" .. "+r.Prefix(r.Tip)), metadata, 0, false)
 		lines[0] = f("%s .. %s   /   %s   +%d −%d", r.Prefix(r.Last.SHA), r.Prefix(r.Tip), i18n.Count(r.Files, "file", "files"), r.Plus, r.Minus)
 		if len(lines) > 1 {
 			lines[1] = dash(v.w - 4)
 			for i, c := range r.Changes[:min(len(r.Changes), len(lines)-2)] {
 				lines[2+i] = pair(r.Prefix(c.SHA)+"   "+c.Title, v.age(c.At, true), v.w-4)
+				v.paint(y+3+i, 2, width(r.Prefix(c.SHA)), metadata, 0, false)
 			}
 		}
 	}
 	v.frame(0, y, v.w, r.Title+" · "+r.Release.Target+" → "+r.Local(), lines, border)
-	v.put(v.H-5, 0, i18n.T("[R] Record release")+"    "+i18n.T("[H] Release history")+"    "+i18n.T("[D] Diagnose repository path"))
-	v.action(v.H-5, i18n.T("[D] Diagnose repository path"), "d")
-	v.action(v.H-5, i18n.T("[R] Record release"), "r")
-	v.action(v.H-5, i18n.T("[H] Release history"), "h")
+	for i, line := range hintLines(i18n.T("[R] Record release")+"    "+i18n.T("[H] Release history")+"    "+i18n.T("[D] Diagnose repository path"), v.w) {
+		v.put(v.H-5+i, 0, line)
+		v.action(v.H-5+i, i18n.T("[D] Diagnose repository path"), "d")
+		v.action(v.H-5+i, i18n.T("[R] Record release"), "r")
+		v.action(v.H-5+i, i18n.T("[H] Release history"), "h")
+	}
 }
 func taskBody(p *Project, t Task) []string {
 	s := strings.ReplaceAll(t.Body, "\r\n", "\n")
@@ -428,6 +443,7 @@ func (v *canvas) history(p *Project) {
 	for i := start; i < min(start+size, n); i++ {
 		e := a[i]
 		v.table(13+i-start, cols(v.age(e.at, true), strings.ToUpper(sourceName(e.source)), e.obj, e.msg), i)
+		v.paint(13+i-start, 2, 12, metadata, 0, false)
 	}
 	e := a[min(v.row, n-1)]
 	y := 15 + size
@@ -439,9 +455,11 @@ func (v *canvas) history(p *Project) {
 	action := i18n.T("object")
 	if e.source == "GIT" {
 		lines[0] = p.Repo(e.id).Prefix(e.detail) + "   " + e.msg
+		v.paint(y+1, 2, width(p.Repo(e.id).Prefix(e.detail)), metadata, 0, false)
 		action = i18n.T("commit")
 	}
 	lines[1] = e.at.In(v.now.Location()).Format("02.01.2006 15:04") + " · " + e.branch
+	v.paint(y+2, 2, width(lines[1]), metadata, 0, false)
 	if len(lines) > 3 {
 		lines[3] = i18n.T("[Enter] Open ") + action
 	}

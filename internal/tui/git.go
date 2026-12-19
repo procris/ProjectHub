@@ -103,6 +103,7 @@ func (m *Model) gitDetail(title, sha string, lines ...string) {
 	prev := m.modal
 	m.details(title, append([]string{sha}, lines...)...)
 	m.modal.prev = prev
+	m.modal.meta = map[int]int{0: width(sha)}
 	if SHA(sha) {
 		m.modal.hint = i18n.T("C Copy full SHA")
 		m.modal.actions = map[string]func() tea.Cmd{"c": func() tea.Cmd { return m.copyText(sha) }}
@@ -119,7 +120,12 @@ func (m *Model) gitHistory(title string, log []Commit) {
 	m.menu(title, lines, func(i int) tea.Cmd {
 		c := log[i]
 		m.gitDetail(title, c.SHA, c.Title, c.At.Local().String())
+		m.modal.meta[2] = width(c.At.Local().String())
 		return nil
 	})
 	m.modal.prev = prev
+	m.modal.meta = map[int]int{}
+	for i, c := range log {
+		m.modal.meta[i] = width(prefixes[c.SHA])
+	}
 }

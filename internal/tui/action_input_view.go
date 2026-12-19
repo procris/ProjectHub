@@ -132,7 +132,10 @@ func (v *canvas) drawActionInput(d *dialog) {
 		v.paint(y+2, x+4+caret, min(width(ghost), n-2-caret), muted, background, false)
 	}
 	v.styles[v.H-2] = nil
-	v.put(v.H-1, 0, fit(help, v.w))
+	for i, line := range hintLines(help, v.w) {
+		v.put(v.H-1+i, 0, fit(line, v.w))
+		v.hotkeys(v.H-1+i, 0, line)
+	}
 	if in.reference == nil {
 		v.action(y+1, "? "+i18n.T("All commands"), "?")
 	}

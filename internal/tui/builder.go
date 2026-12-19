@@ -53,6 +53,10 @@ func (b *commandDraft) load(raw string, d command.Definition) {
 
 func (m *Model) commandBuilder(p *domain.Project, e command.Entry) {
 	b := &commandDraft{original: e, repo: e.Repo}
+	if p == nil {
+		b.workspaceOnly = true
+		p = &domain.Project{}
+	}
 	if e.Key != "" {
 		d, err := b.parse(e.Text, e.Repo)
 		if err != nil {
@@ -62,6 +66,9 @@ func (m *Model) commandBuilder(p *domain.Project, e command.Entry) {
 		b.load(e.Text, d)
 	} else {
 		b.def = command.Definition{Schema: 1, Kind: "command", Scope: "project", Executor: "process", Cwd: "repo", Timeout: 300}
+	}
+	if b.workspaceOnly {
+		b.def.Scope = "workspace"
 	}
 	repos := p.Active()
 	if b.repo == "" && len(repos) == 1 {
@@ -116,6 +123,9 @@ func (m *Model) commandBuilder(p *domain.Project, e command.Entry) {
 	d.choices(cmdPreset, presets...)
 	d.fields[cmdPreset].options[slices.Index(presets, "Bash script")].help = i18n.T("Requires Bash. Use a local script under cwd, e.g. scripts/check.sh, then --verbose as a separate argument. No -c.")
 	d.choices(cmdScope, "project", "workspace", "repo")
+	if b.workspaceOnly {
+		d.choices(cmdScope, "workspace")
+	}
 	for i := range d.fields[cmdScope].options {
 		d.fields[cmdScope].options[i].help = i18n.T("Scope controls where the command is saved. Working directory controls where it runs.")
 	}
@@ -170,7 +180,7 @@ func (m *Model) commandBuilder(p *domain.Project, e command.Entry) {
 		hasCwd := ex == "process" || ex == "prompt"
 		switch i {
 		case cmdRepo:
-			return get(cmdScope) != "repo" && (ex == "workflow" || get(cmdCwd) == "workspace" || get(cmdCwd) == "custom" && strings.HasPrefix(get(cmdPath), "root://"))
+			return b.workspaceOnly || get(cmdScope) != "repo" && (ex == "workflow" || get(cmdCwd) == "workspace" || get(cmdCwd) == "custom" && strings.HasPrefix(get(cmdPath), "root://"))
 		case cmdCwd:
 			return !hasCwd
 		case cmdPath:

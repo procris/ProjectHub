@@ -274,7 +274,7 @@ func (d *Definition) validateTemplate(fields map[string]any, body string) string
 }
 
 func identity(project, repo, id, scope string) (string, string, error) {
-	if !ID(project) || !ID(id) {
+	if !ID(id) || !ID(project) && !(project == "" && scope == "workspace") {
 		return "", "", errors.New("INVALID_ID")
 	}
 	base := "projects/" + project + "/commands/"
@@ -295,9 +295,11 @@ func (s *Service) Save(project, repo, id, scope, text, hash string) error {
 	if err != nil {
 		return err
 	}
-	p := s.Store.Load().Find(project)
-	if p == nil || scope == "repo" && p.Repo(repo) == nil {
-		return errors.New("INVALID_SCOPE")
+	if project != "" {
+		p := s.Store.Load().Find(project)
+		if p == nil || scope == "repo" && p.Repo(repo) == nil {
+			return errors.New("INVALID_SCOPE")
+		}
 	}
 	e := Entry{Key: key, Text: text}
 	if code := decode(&e); code != "" && code != "DISABLED" {

@@ -39,6 +39,9 @@ type shortcutIndex struct {
 }
 
 func (m *Model) shortcutIndex(p *domain.Project, entries []command.Entry) shortcutIndex {
+	return m.paletteIndex(p, entries, false)
+}
+func (m *Model) paletteIndex(p *domain.Project, entries []command.Entry, workspace bool) shortcutIndex {
 	var s shortcutIndex
 	if p == nil {
 		return s
@@ -55,6 +58,9 @@ func (m *Model) shortcutIndex(p *domain.Project, entries []command.Entry) shortc
 		s.entries[e.Key] = e
 	}
 	for _, key := range slices.Sorted(maps.Keys(data.Bindings)) {
+		if workspace && !strings.HasPrefix(key, "workspace/") {
+			continue
+		}
 		owner, valid := shortcutOwner(key)
 		if valid && owner != "" && owner != p.ID && m.C.Find(owner) != nil {
 			continue

@@ -138,13 +138,16 @@ const (
 	failure
 	selection
 	onAccent
+	black
+	metadata
+	highlight
 )
 
-type Theme [11]string
+type Theme [14]string
 
 var themes = []Theme{
-	{"151923", "CBD4E4", "7F8DA5", "455169", "78DEBB", "85B9FB", "C3A6FF", "EAC37C", "FA8B87", "263E43", "131B24"},
-	{"EDF0F3", "303E53", "657186", "A0AEC0", "007763", "275DA5", "7240AA", "94610B", "AD3035", "CBE5E1", "FFFFFF"}}
+	{"151923", "CBD4E4", "7F8DA5", "455169", "78DEBB", "85B9FB", "C3A6FF", "EAC37C", "FA8B87", "263E43", "131B24", "000000", "79818D", "CBD4E4"},
+	{"EDF0F3", "303E53", "657186", "A0AEC0", "007763", "275DA5", "7240AA", "94610B", "AD3035", "CBE5E1", "FFFFFF", "000000", "606875", "A0AEC0"}}
 
 type span struct {
 	start, end int
@@ -158,6 +161,7 @@ type canvas struct {
 	lines        []string
 	styles       [][]span
 	status, help string
+	footerRow    int
 }
 
 func (v *canvas) put(y, x int, s string) {
@@ -268,11 +272,16 @@ func (m *Model) View() tea.View {
 	m.beginMouseFrame()
 	m.hits = nil
 	if m.W < 80 || m.H < 24 {
-		v := tea.NewView(i18n.T("Requires an 80×24 terminal"))
+		msg := i18n.T("Requires an 80×24 terminal")
+		if m.modal != nil && m.modal.title == i18n.T("Quit ProjectHub?") {
+			msg = m.modal.title + " " + mark(m.modal.idx == 0) + i18n.T("Back") + " " + mark(m.modal.idx == 1) + i18n.T("Confirm") + " · Tab / Enter"
+		}
+		v := tea.NewView(msg)
 		v.AltScreen = true
 		return v
 	}
 	v := &canvas{Model: m, w: m.W - 4, lines: make([]string, m.H), styles: make([][]span, m.H)}
+	v.footerRow = m.H - 3
 	count := len(m.C.WorkspaceReasons)
 	for _, p := range m.C.Projects {
 		if p.Stage != "archived" && len(p.Reasons) > 0 {
@@ -283,6 +292,9 @@ func (m *Model) View() tea.View {
 	p := m.C.Find(m.project)
 	if p == nil {
 		v.catalog()
+		if !v.selecting {
+			v.help += "   " + i18n.T("B Workspace command")
+		}
 	} else {
 		name = p.Title
 		v.tabs()
@@ -319,29 +331,29 @@ func (m *Model) View() tea.View {
 	if m.queryError != "" {
 		v.status = m.queryError
 	}
-	v.put(m.H-3, 0, v.status)
-	v.paint(m.H-3, 0, v.w, text, selection, false)
-	v.put(m.H-2, 0, dash(v.w))
-	v.paint(m.H-2, 0, v.w, border, 0, false)
-	if width(v.help) > v.w {
-		parts := strings.Split(v.help, "    ")
-		for len(parts) > 2 && width(strings.Join(parts, "   ")) > v.w {
-			parts = append(parts[:len(parts)-2], parts[len(parts)-1])
-		}
-		v.help = strings.Join(parts, "   ")
+	v.put(v.footerRow, 0, v.status)
+	v.paint(v.footerRow, 0, v.w, text, selection, false)
+	if v.footerRow < m.H-2 {
+		v.put(m.H-2, 0, dash(v.w))
+		v.paint(m.H-2, 0, v.w, border, 0, false)
 	}
-	v.put(m.H-1, 0, v.help)
-	for _, s := range strings.Split(v.help, "   ") {
-		a := strings.Fields(s)
-		if len(a) > 0 {
-			hot := strings.ToLower(a[0])
-			if strings.ContainsAny(hot, "←→↑↓") {
-				continue
+	for i, line := range hintLines(v.help, v.w) {
+		y := m.H - 1 + i
+		v.put(y, 0, line)
+		for _, s := range strings.Split(line, "   ") {
+			a := strings.Fields(s)
+			if len(a) > 0 {
+				hot := strings.ToLower(a[0])
+				if strings.ContainsAny(hot, "←→↑↓") {
+					continue
+				}
+				v.action(y, strings.TrimSpace(s), hot)
 			}
-			v.action(m.H-1, strings.TrimSpace(s), hot)
 		}
 	}
 	if m.modal != nil {
+		v.put(m.H, 0, spaces(v.w))
+		v.styles[m.H-1] = nil
 		m.hits = nil
 		if m.modal.kind == "search" {
 			m.mouseBounds(4, 5, m.W-6, 1)
@@ -360,6 +372,7 @@ func (m *Model) View() tea.View {
 	}
 	v.mouseStatus()
 	v.hotkeys(m.H-1, 0, v.lines[m.H-2])
+	v.hotkeys(m.H, 0, v.lines[m.H-1])
 	view := tea.NewView(m.mouseFrame(v.render()))
 	view.Cursor = v.cursor
 	view.AltScreen = true
@@ -400,6 +413,20 @@ func (v *canvas) displayName(p *Project) string {
 		}
 	}
 	return p.Title
+}
+func (v *canvas) stack(id string) string {
+	var names []string
+	for _, kind := range []string{"language", "framework"} {
+		for _, e := range v.index.Rows[id] {
+			if e.Kind == kind && e.Name != "" && !slices.Contains(names, e.Name) {
+				names = append(names, e.Name)
+			}
+		}
+	}
+	if len(names) == 0 {
+		return "—"
+	}
+	return strings.Join(names, ", ")
 }
 func (v *canvas) catalog() {
 	ps := v.visible()
@@ -490,24 +517,33 @@ func (v *canvas) catalog() {
 	} else {
 		v.help = i18n.T("↑↓ Select   Enter Open   / Search   N Create   ! Attention   ? Help")
 	}
-	v.put(8, 0, spaces(2+offset)+fit(i18n.T("Project"), 23-offset)+fit(i18n.T("Updated"), 10)+fit(i18n.T("Tasks"), 9)+i18n.T("Status"))
+	stackWidth := min(34, 19+max(0, v.w-76)/2)
+	nameWidth := min(23, 16+(v.w-76)/2)
+	cols := func(name, stack, age, tasks, status string) string {
+		return spaces(offset) + fit(name, nameWidth-offset-1) + " " + fit(stack, stackWidth-1) + " " + fit(age, 10) + fit(tasks, 8) + status
+	}
+	v.put(8, 0, "  "+cols(i18n.T("Project"), i18n.T("Stack"), i18n.T("Updated"), i18n.T("Tasks"), i18n.T("Status")))
+	v.paint(8, 0, v.w, black, highlight, true)
 	for i := start; i < end; i++ {
 		p := ps[i]
+		stack := v.stack(p.ID)
 		s := summary(p)
 		if match := matchLine(report, i); match != "" {
-			s = match
+			s = strings.TrimPrefix(match, stack+" · ")
 		}
 		y := 9 + i - start
-		v.table(y, spaces(offset)+fit(v.displayName(p), 23-offset)+fit(v.age(p.Activity, false), 10)+fit(fmt.Sprint(len(p.Filter(""))), 9)+s, i)
+		v.table(y, cols(v.displayName(p), stack, v.age(p.Activity, false), fmt.Sprint(len(p.Filter(""))), s), i)
 		if v.selecting {
 			v.projectCheckbox(2, y, i, p.ID)
 		} else {
-			v.click(2, y, 23, 1, "open", i, -1)
+			v.click(2, y, nameWidth, 1, "open", i, -1)
 		}
-		v.paint(y, 44, width(s), signal(s), 0, false)
+		v.paint(y, 20+nameWidth+stackWidth, width(s), signal(s), 0, false)
 	}
 	p := ps[row]
 	v.frame(0, v.H-8, v.w, i18n.T("Next step · ")+p.Title, []string{p.Next, label(p.Stage) + counts(p) + " " + v.resumeHint(p)}, border)
+	startName := 3 + width(i18n.T("Next step · "))
+	v.paint(v.H-8, startName, min(width(Safe(p.Title)), v.w-3-startName), black, highlight, true)
 }
 func counts(p *Project) string {
 	return " · " + i18n.Count(len(p.Active()), "repo", "repos") + " · " + i18n.Count(len(p.Docs()), "doc", "docs")

@@ -16,7 +16,7 @@ func (m *Model) catalogKey(k string) tea.Cmd {
 		m.why()
 		return nil
 	case "q", "ctrl+c":
-		return tea.Quit
+		return m.builtin("quit", nil)
 	case "r":
 		return m.builtin("refresh catalog", nil)
 	case "/":
@@ -25,6 +25,8 @@ func (m *Model) catalogKey(k string) tea.Cmd {
 		return m.builtin("filter projects", nil)
 	case "n":
 		return m.builtin("create project", nil)
+	case "b":
+		return m.builtin("create workspace command", nil)
 	case "j":
 		return m.builtin("create starter", nil)
 	case "e", "enter":
@@ -50,11 +52,11 @@ func (m *Model) projectKey(p *Project, k string) tea.Cmd {
 			switch {
 			case k == "n" || k == "enter" && len(p.Endpoints) == 0:
 				m.editEnv(p, nil)
-			case k == "enter" && m.row >= min(3, len(p.Endpoints)):
+			case k == "enter" && m.row >= min(overviewBlocks[4].limit, len(p.Endpoints)):
 				m.envList(p)
 			case k == "enter":
 				m.envDetail(p, p.Endpoints[m.row])
-			case k == "e" && m.row < min(3, len(p.Endpoints)):
+			case k == "e" && m.row < min(overviewBlocks[4].limit, len(p.Endpoints)):
 				m.editEnv(p, &p.Endpoints[m.row])
 			}
 			return nil

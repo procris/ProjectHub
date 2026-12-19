@@ -1,5 +1,7 @@
 # ProjectHub commands
 
+Press **B** in the catalog or type `create workspace command` in **Ctrl+E** to create a workspace definition. With multiple projects checked, **Ctrl+P** lists only workspace commands. See [sequential execution](workspace-batches.md#freeze-and-confirm).
+
 Open a project and press **6**, or use **Ctrl+P** or **:** on a highlighted project or task. The palette searches titles, IDs and descriptions. Enter previews the selected definition. Esc returns. Preview uses local evidence, including cached upstream refs that can be stale. It creates no journal, runs no user code and contacts no remote. `WORKSPACE_BUSY` means a lock or pending Markdown write prevented a consistent preview. Finish normal workspace recovery and preview again.
 
 ## Catalog actions

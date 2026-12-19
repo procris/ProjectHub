@@ -119,14 +119,31 @@ func (m *Model) discoveryChoices(plan application.Discovery, parent *dialog, sel
 				names[other.Project] = other.Title
 			}
 			keys := slices.Sorted(maps.Keys(names))
-			var options []string
+			options := []string{i18n.T("Create a new project")}
 			for _, id := range keys {
 				options = append(options, id+" · "+names[id])
 			}
 			m.menu(i18n.T("Group or attach"), options, func(j int) tea.Cmd {
-				d.fields[0].input.SetValue(keys[j])
-				d.fields[1].input.SetValue(names[keys[j]])
 				m.modal = d
+				if j == 0 {
+					base := "repo-" + Seal(c.Path)[:8]
+					key := base
+					for n := 2; ; n++ {
+						_, used := names[key]
+						if !used && m.C.Find(key) == nil {
+							break
+						}
+						key = f("%s-%d", base, n)
+					}
+					d.fields[0].input.SetValue(key)
+					d.fields[1].input.SetValue(c.Title)
+					d.fields[2].input.SetValue("active")
+					d.fields[3].input.SetValue("")
+					d.focus(1)
+					return nil
+				}
+				d.fields[0].input.SetValue(keys[j-1])
+				d.fields[1].input.SetValue(names[keys[j-1]])
 				return nil
 			})
 			m.modal.prev = d

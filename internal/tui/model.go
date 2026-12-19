@@ -323,6 +323,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return m, tea.Batch(m.notify(Safe(k.err.Error())), m.scan())
 		}
+		if m.modal == nil && k.preview != nil && m.project == "" {
+			m.nextInteractiveTarget(k.preview.prev)
+		}
 		return m, tea.Batch(m.notify(i18n.T("OpenCode exited")), m.scan())
 	case tea.BlurMsg:
 		if d := m.modal; d != nil {
@@ -424,8 +427,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyPressMsg:
 		name := strings.ToLower(k.String())
 		if k.Mod&tea.ModAlt != 0 && k.Code >= '1' && k.Code <= '5' {
-			name = "alt+" + string(k.Code)
-		} else if k.Text != "" {
+			break
+		}
+		if k.Text != "" {
 			name = strings.ToLower(k.Text)
 		}
 		if k.Text == "W" && m.modal == nil && m.project == "" {

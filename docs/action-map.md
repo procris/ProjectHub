@@ -14,6 +14,7 @@ inventory checks; executing the TUI workflows requires separate integration test
 |---|---|---|---|---|---|---|---|---|---|
 | N | Catalog | `create.project` | `create project` |  | none | Start a blank project draft | write | — | TestRegistry |
 | N | 3 Tasks / 1 Overview | `create.task` | `create task` | --project id; --title text; --priority low/normal/high (default normal); --status idea/todo/doing/review/done/archived (default todo); --body text | project | Draft one task in this project | write | yes | TestRegistry |
+| B | Catalog | `create.workspace.command` | `create workspace command` |  | none | Draft a workspace command | write | — | TestRegistry |
 | Shift+W → N | Workspace | `create.workspace-task` | `create workspace-task` | --title text; --priority low/normal/high (default normal); --status idea/todo/doing/review/done/archived (default todo); --body text | none | Draft an independent workspace task | write | yes | TestRegistry |
 | N | 1 Overview | `create.resource` | `create resource` | --project id | project | Add a document, directory or URL | write | — | TestRegistry |
 | N | 1 Overview | `create.repository` | `create repository` | --project id | project | Configure a repository and release tracking | write | — | TestRegistry |
@@ -205,7 +206,7 @@ inventory checks; executing the TUI workflows requires separate integration test
 
 ## Keyboard inventory
 
-Arrows, Home/End, PgUp/PgDn, Tab/Shift+Tab, Alt+1–5 and g then 1–5
+Arrows, Home/End, PgUp/PgDn, Tab/Shift+Tab and g then 1–5
 move the cursor, scroll or focus controls. Text entry, paste, deletion,
 completion and editor navigation stay with the active input. Enter/Space
 choose an option, Ctrl+S submits the active draft for validation or review,
@@ -224,6 +225,7 @@ action_input.go:actionInputKey ? down enter esc right tab up up
 action_input.go:referenceKey ctrl+down ctrl+up down enter esc pgdown pgup up
 agent.go:agentKey b c down e enter g l p shift+tab space tab up
 backlog.go:importForm ctrl+m enter
+batches.go:bindTargets l
 batches.go:batchDetail c n r s t
 builder.go:commandBuilder ctrl+e ctrl+e enter left right space space
 builder_editor.go:editorKey backspace ctrl+end ctrl+home ctrl+s ctrl+space delete down end enter esc f2 home left left pgdown pgup right right tab up
@@ -254,7 +256,7 @@ mouse.go:mouseKey ctrl+n ctrl+y esc
 navigation.go:input ! 0 1 2 3 4 5 6 7 : ? ctrl+c ctrl+c ctrl+e ctrl+p ctrl+r down end esc esc esc g home i k left left left left pgdown pgup q right right right s shift+left shift+right shift+tab shift+tab shift+w t tab up v
 portfolio.go:guided ctrl+v
 portfolio.go:why o
-project_keys.go:catalogKey / ctrl+c e e enter f j n q r u w x
+project_keys.go:catalogKey / b ctrl+c e e enter f j n q r u w x
 project_keys.go:projectKey a d e e e e e enter enter enter enter enter enter enter enter enter f h m n n n n r u
 relationships.go:relationshipKey a a b b d e enter enter f l n o o tab tab u v v
 relationships.go:linkDetail a c l t v
@@ -263,7 +265,7 @@ release.go:diagnose c e m r
 resume.go:resumeOpen a
 runs.go:showRun r t
 selection.go:selectionKey a c enter esc p p space space v
-selection.go:reviewProjects + - ctrl+s d space space space
+selection.go:reviewSelection + - ctrl+s d space space space
 shortcut_palette.go:key backspace backspace ctrl+c enter esc f1
 shortcuts.go:editShortcut ctrl+c esc f2
 starter.go:compose d p x

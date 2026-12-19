@@ -51,11 +51,17 @@ func (m *Model) repoDetail(p *Project, r Repo) {
 	if tip == "" {
 		tip = i18n.T("Unavailable")
 	}
+	meta := map[int]int{}
+	firstMeta := len(lines)
 	lines = append(lines, "HEAD "+r.Branch+" "+r.Prefix(r.Head), i18n.T("Release ref")+" "+r.Ref+" "+tip,
 		r.ID+" · "+r.Dir, r.Path, i18n.T("Checked ")+m.C.Checked.Local().Format(time.RFC3339))
+	for i := firstMeta; i < len(lines); i++ {
+		meta[i] = width(Safe(lines[i]))
+	}
 	if r.Release.Enabled {
 		lines = append(lines, r.Release.Target+" · "+r.Release.Criterion)
 		if r.Problem == "" && SHA(r.Last.SHA) && SHA(r.Tip) {
+			meta[len(lines)] = width(r.Prefix(r.Last.SHA) + " → " + tip)
 			lines = append(lines, r.Prefix(r.Last.SHA)+" → "+tip, Commits(r.Count)+" · "+i18n.Count(r.Files, "file", "files"))
 		}
 	}
@@ -79,9 +85,11 @@ func (m *Model) repoDetail(p *Project, r Repo) {
 		lines = append(lines, i18n.T("History ")+branch)
 	}
 	for _, c := range r.Log {
+		meta[len(lines)] = width(r.Prefix(c.SHA))
 		lines = append(lines, r.Prefix(c.SHA)+" "+c.Title)
 	}
 	m.details(r.Title, lines...)
+	m.modal.meta = meta
 	m.modal.hint = i18n.T("Ctrl+D Diagnose · O Folder · E Edit · D Unlink · L All commits")
 	m.modal.actions = map[string]func() tea.Cmd{"o": func() tea.Cmd { return m.open(r.Dir) }, "e": func() tea.Cmd { m.editRepo(p, p.Repo(r.ID)); return nil }, "d": func() tea.Cmd { m.unlink(p, 1, r.ID); return nil }, "ctrl+d": func() tea.Cmd { m.diagnoseRepo(p, r); return nil }, "l": func() tea.Cmd {
 		var log []Commit
@@ -154,7 +162,7 @@ func (m *Model) helpDialog() {
 		lines = append(lines, i18n.T("X → Discover projects · Document permissions · Import Backlog.md"))
 	}
 	if m.page == "" || m.page == "1" {
-		lines = append(lines, i18n.T("Overview: Alt+1–5 or g then 1–5 · Tab / Shift+Tab"))
+		lines = append(lines, i18n.T("Overview: g then 1–5 · Tab / Shift+Tab"))
 		lines = append(lines, i18n.T("[I] Inbox"))
 	}
 	if m.project == "" {

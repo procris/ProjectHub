@@ -117,6 +117,8 @@ func (m *Model) route(a actions.Action, args map[string]string, p *Project) tea.
 	switch phrase {
 	case "create project":
 		m.editProject(nil)
+	case "create workspace command":
+		m.commandBuilder(nil, command.Entry{})
 	case "create task":
 		m.editTask(p, nil)
 		for k, i := range map[string]int{"title": 0, "status": 1, "priority": 2, "body": 5} {
@@ -198,7 +200,7 @@ func (m *Model) route(a actions.Action, args map[string]string, p *Project) tea.
 			in.filterReference()
 		}
 	case "quit":
-		return tea.Quit
+		m.confirm(i18n.T("Quit ProjectHub?"), "", func() tea.Cmd { return tea.Quit })
 	case "go back", "open catalog":
 		m.home()
 		m.restore()

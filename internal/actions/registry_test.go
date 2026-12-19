@@ -234,7 +234,7 @@ are available as saved internal actions.
 	b.WriteString(`
 ## Keyboard inventory
 
-Arrows, Home/End, PgUp/PgDn, Tab/Shift+Tab, Alt+1–5 and g then 1–5
+Arrows, Home/End, PgUp/PgDn, Tab/Shift+Tab and g then 1–5
 move the cursor, scroll or focus controls. Text entry, paste, deletion,
 completion and editor navigation stay with the active input. Enter/Space
 choose an option, Ctrl+S submits the active draft for validation or review,

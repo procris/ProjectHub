@@ -5,6 +5,7 @@ import (
 	"errors"
 	"github.com/procris/ProjectHub/internal/actions"
 	"github.com/procris/ProjectHub/internal/command"
+	"github.com/procris/ProjectHub/internal/domain"
 	"github.com/procris/ProjectHub/internal/i18n"
 	"github.com/procris/ProjectHub/internal/terminal"
 	"slices"
@@ -13,6 +14,42 @@ import (
 type promptDone struct {
 	preview *dialog
 	err     error
+}
+
+// Interactive actions own the screen or a separate terminal. Keep each
+// project's preview and risk checks, and advance only after completion.
+func (m *Model) interactiveTargets(e command.Entry, targets []domain.BatchTarget, palette *dialog) {
+	var labels []string
+	for _, t := range targets {
+		labels = append(labels, t.Project+" · "+e.Title)
+	}
+	m.menu(e.Key, labels, func(i int) tea.Cmd {
+		t := targets[i]
+		p := m.app.Load().Find(t.Project)
+		if p == nil || p.Invalid || p.Stage == "archived" || p.Hash != t.ProjectHash {
+			return m.bad(errors.New("BATCH_DRIFT"))
+		}
+		for _, current := range m.app.Commands.List(p) {
+			if current.Key == e.Key && current.Hash == e.Hash && current.Problem == "" {
+				m.interactivePreview(command.Request{Project: t.Project, Name: e.Key}, current, m.modal, "interactive")
+				return nil
+			}
+		}
+		return m.bad(errors.New("COMMAND_DRIFT"))
+	})
+	m.modal.prev = palette
+	m.modal.nextTarget = true
+}
+
+func (m *Model) nextInteractiveTarget(parent *dialog) {
+	if parent == nil || !parent.nextTarget {
+		return
+	}
+	parent.idx++
+	if parent.idx < len(parent.lines) {
+		m.modal = parent
+		parent.choose(parent.idx)
+	}
 }
 
 func (m *Model) interactivePreview(q command.Request, e command.Entry, parent *dialog, mode string) {
@@ -133,6 +170,7 @@ func (m *Model) interactivePreview(q command.Request, e command.Entry, parent *d
 			m.modal = nil
 			m.deferred = nil
 			if x.Action == "create task" || x.Action == "create workspace-task" {
+				m.nextInteractiveTarget(parent)
 				return tea.Batch(m.notify(i18n.T("Saved")+" · "+x.ID), m.scan())
 			}
 			a, _ := actions.Lookup(x.Action)

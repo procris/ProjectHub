@@ -74,16 +74,18 @@ func (v *canvas) commands(p *Project) {
 	}
 	v.frame(0, v.H-11, v.w, i18n.T("Recent commands"), lines, border)
 	help := v.commandHelp()
-	v.put(v.H-5, 0, help)
-	v.hotkeys(v.H-5, 0, help)
 	if v.row < len(v.entries) {
 		e := v.entries[v.row]
 		if e.Hash != "" && e.Path != "" && e.Key != "" {
 			del := i18n.T("Del Delete")
-			v.put(v.H-4, 0, del)
-			v.action(v.H-4, del, "delete")
+			help += " · " + del
 		}
 		v.status = e.Path + " · " + Safe(e.Description)
+	}
+	for i, line := range hintLines(help, v.w) {
+		v.put(v.H-5+i, 0, line)
+		v.hotkeys(v.H-5+i, 0, line)
+		v.action(v.H-5+i, i18n.T("Del Delete"), "delete")
 	}
 	if v.shortcuts.warning != "" {
 		v.status = v.shortcuts.warning
@@ -336,6 +338,9 @@ func (m *Model) startCommand(p command.Plan, id, message string) tea.Cmd {
 	return m.startJob(p, id, message, nil)
 }
 func (m *Model) startJob(p command.Plan, id, message string, b *BatchView) tea.Cmd {
+	return m.launchJob(p, id, message, b, false)
+}
+func (m *Model) launchJob(p command.Plan, id, message string, b *BatchView, runAll bool) tea.Cmd {
 	if m.job != nil {
 		return nil
 	}
@@ -371,7 +376,25 @@ func (m *Model) startJob(p command.Plan, id, message string, b *BatchView) tea.C
 			}
 			var result command.Result
 			if b != nil {
-				err := app.BatchStep(ctx, *b, message, agent, approve, progress)
+				view := *b
+				var err error
+				for {
+					i := view.Next()
+					if ctx.Err() != nil || i < 0 {
+						break
+					}
+					err = app.BatchStep(ctx, view, message, agent, approve, progress)
+					if err != nil || !runAll {
+						break
+					}
+					view, err = app.Batch(b.ID)
+					if err != nil || view.Batch.Fingerprint != b.Batch.Fingerprint || i+1 >= len(view.Items) {
+						break
+					}
+					if view.Items[i].State != "succeeded" || view.Next() != i+1 || view.Items[i+1].State != "ready" {
+						break
+					}
+				}
 				j.updates <- commandUpdate{job: j, result: &result, batchErr: err}
 				return
 			}

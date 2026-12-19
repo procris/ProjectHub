@@ -61,10 +61,11 @@ func (m *Model) mouse(x, y int) tea.Cmd {
 		case "block":
 			m.block = h.block
 			m.row = h.row
-			if h.row == 4 {
-				m.row = max(0, len(m.ids())-1)
-			}
 			return m.input("enter", nil)
+		case "objects":
+			m.focusBlock(h.block)
+			m.objects(m.C.Find(m.project), h.block)
+			return nil
 		case "source":
 			m.source = historyOrder[h.row]
 			m.row = 0
@@ -92,7 +93,7 @@ func (m *Model) input(k string, msg tea.Msg) tea.Cmd {
 	}
 	if m.W < 80 || m.H < 24 {
 		if k == "q" {
-			return tea.Quit
+			return m.builtin("quit", nil)
 		}
 		return nil
 	}
@@ -118,9 +119,9 @@ func (m *Model) input(k string, msg tea.Msg) tea.Cmd {
 		}
 	}
 	if p != nil && m.page == "1" {
-		if m.chord || strings.HasPrefix(k, "alt+") {
+		if m.chord {
 			m.chord = false
-			d := strings.TrimPrefix(k, "alt+")
+			d := k
 			if len(d) == 1 && d[0] >= '1' && int(d[0]-'0') <= len(overviewBlocks) {
 				m.focusBlock(int(d[0] - '0'))
 			}
@@ -132,6 +133,16 @@ func (m *Model) input(k string, msg tea.Msg) tea.Cmd {
 		}
 	}
 	if k == "ctrl+p" || k == ":" {
+		if p == nil && len(m.picks) > 1 {
+			ids, blocked := m.freezeProjects(nil)
+			if blocked >= 0 {
+				m.reviewSelection(blocked, nil, true)
+				m.modal.err = i18n.T("Review hidden projects or remove blocked targets")
+			} else {
+				m.workspacePalette(ids)
+			}
+			return nil
+		}
 		if p == nil {
 			if a := m.visible(); m.row < len(a) {
 				p = a[m.row]

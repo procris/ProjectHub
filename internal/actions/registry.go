@@ -63,6 +63,7 @@ func inventory() []Action {
 	}
 	add("Catalog", "none", "N", "create project", "write", "Start a blank project draft")
 	add("3 Tasks / 1 Overview", "project", "N", "create task", "write", "Draft one task in this project")
+	add("Catalog", "none", "B", "create workspace command", "write", "Draft a workspace command")
 	add("Workspace", "none", "Shift+W → N", "create workspace-task", "write", "Draft an independent workspace task")
 	add("1 Overview", "project", "N", "create resource", "write", "Add a document, directory or URL")
 	add("1 Overview", "project", "N", "create repository", "write", "Configure a repository and release tracking")

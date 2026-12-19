@@ -17,7 +17,7 @@ func TestOverviewJumps(t *testing.T) {
 		press(m, "enter")
 		for i := 1; i <= 5; i++ {
 			press(m, "g", f("%d", i))
-			if m.block != i || !strings.Contains(view(m), f("[Alt+%d]", i)) {
+			if m.block != i || !strings.Contains(view(m), f("[g %d]", i)) {
 				t.Fatal(i, view(m))
 			}
 			press(m, "tab")
@@ -26,18 +26,18 @@ func TestOverviewJumps(t *testing.T) {
 				t.Fatal(m.block)
 			}
 			size(m, 80, 24)
-			if !strings.Contains(view(m), f("[Alt+%d]", i)) {
+			if !strings.Contains(view(m), f("[g %d]", i)) {
 				t.Fatal(view(m))
 			}
 			size(m, 120, 36)
 		}
 		press(m, "g", "esc")
 		m.Update(tea.KeyPressMsg{Mod: tea.ModAlt, Code: '2', Text: "2"})
-		if m.block != 2 {
+		if m.block != 5 || m.page != "1" {
 			t.Fatal(m.block)
 		}
 		press(m, "n", "g1")
-		if m.modal == nil || m.block != 2 {
+		if m.modal == nil || m.block != 5 {
 			t.Fatal("modal")
 		}
 		m.modal = nil

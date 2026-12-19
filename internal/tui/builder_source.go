@@ -16,6 +16,7 @@ import (
 )
 
 type commandDraft struct {
+	workspaceOnly   bool
 	def, baseline   command.Definition
 	raw, repo, body string
 	original        command.Entry
@@ -76,7 +77,7 @@ func (b *commandDraft) parse(raw, repo string) (command.Definition, error) {
 	if !domain.ID(d.ID) {
 		return d, fail("id", "INVALID_ID")
 	}
-	if !slices.Contains([]string{"workspace", "project", "repo"}, d.Scope) {
+	if b.workspaceOnly && d.Scope != "workspace" || !slices.Contains([]string{"workspace", "project", "repo"}, d.Scope) {
 		return d, fail("scope", "INVALID_SCOPE")
 	}
 	if b.original.Key != "" {

@@ -29,10 +29,12 @@ type dialog struct {
 	onKey                  func(string, tea.Msg) bool
 	cancel                 func() tea.Cmd
 	manual                 bool
+	nextTarget             bool
 	kind, title, hint, err string
 	idx, scroll            int
 	fields                 []field
 	lines                  []string
+	meta                   map[int]int // Width of the technical prefix on each source line.
 	prev                   *dialog
 	wait                   bool
 	review                 bool
@@ -278,6 +280,26 @@ func (m *Model) dialogKey(k string, msg tea.Msg) tea.Cmd {
 	}
 	return nil
 }
+func hintLines(hint string, w int) []string {
+	var out []string
+	sep := "   "
+	if strings.Contains(hint, " · ") {
+		sep = " · "
+	}
+	for _, part := range strings.Split(Safe(hint), sep) {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		if i := len(out) - 1; i >= 0 && width(out[i]+sep+part) <= w {
+			out[i] += sep + part
+		} else {
+			out = append(out, wrapped([]string{part}, w)...)
+		}
+	}
+	return out
+}
+
 func wrapped(lines []string, w int) []string {
 	var out []string
 	for _, s := range lines {
@@ -315,9 +337,9 @@ func (v *canvas) drawDialog() {
 	var body, footer []string
 	focus, active := -1, -1
 	var fields []int
-	if d.hint != "" {
-		footer = append(footer, ansi.Truncate(Safe(d.hint), n, "…"))
-	}
+	hints := hintLines(d.hint, n)
+	footer = append(footer, hints...)
+	meta := d.meta
 	switch d.kind {
 	case "form":
 		for i, p := range d.fields {
@@ -371,7 +393,18 @@ func (v *canvas) drawDialog() {
 		}
 		footer = append(footer, i18n.T("↑↓ Select · Enter Open · Esc Back"))
 	default:
-		body = wrapped(d.lines, n)
+		meta = make(map[int]int)
+		for i, s := range d.lines {
+			parts := wrapped([]string{s}, n)
+			left := d.meta[i]
+			for _, part := range parts {
+				if left > 0 {
+					meta[len(body)] = min(left, width(part))
+					left -= width(part)
+				}
+				body = append(body, part)
+			}
+		}
 		footer = append(footer, i18n.T("↑↓ Scroll · Esc Back"))
 	}
 	controls := len(footer) - 1
@@ -401,7 +434,7 @@ func (v *canvas) drawDialog() {
 	v.frame(x, y, w, d.title, lines, accent)
 	controlY := y + len(lines) - len(footer) + 1 + controls
 	for i, line := range footer {
-		if i == 0 && d.hint != "" || i == controls {
+		if i < len(hints) || i == controls {
 			v.hotkeys(y+len(lines)-len(footer)+1+i, x+2, line)
 		}
 	}
@@ -411,15 +444,15 @@ func (v *canvas) drawDialog() {
 	if d.palette != nil && d.palette.prefix != "" {
 		v.paint(y, x+3, 3, special, 0, true)
 	}
-	if d.hint != "" {
-		for _, label := range strings.Split(d.hint, " · ") {
+	for i, line := range hints {
+		for _, label := range strings.Split(strings.ReplaceAll(line, "   ", " · "), " · ") {
 			hot, _, ok := strings.Cut(label, " ")
 			k := strings.ToLower(hot)
 			if k == "del" {
 				k = "delete"
 			}
 			if ok && d.actions[k] != nil {
-				v.action(y+len(lines)-len(footer)+1, label, k)
+				v.action(y+len(lines)-len(footer)+1+i, label, k)
 			}
 		}
 	}
@@ -437,6 +470,14 @@ func (v *canvas) drawDialog() {
 	}
 	for j := 0; j < min(len(body)-d.scroll, size); j++ {
 		i := d.scroll + j
+		if size := meta[i]; size > 0 {
+			left := x + 2
+			if d.kind == "menu" {
+				left += 2
+				v.paint(y+1+j, left, n-2, text, 0, false)
+			}
+			v.paint(y+1+j, left, size, metadata, 0, false)
+		}
 		if d.kind == "details" && d.title == i18n.T("Help") && i > 0 {
 			v.hotkeys(y+1+j, x+2, body[i])
 		}

@@ -10,6 +10,8 @@ Open Shift+W or X → Workspace tasks. N creates a task. Write criteria as `- [ 
 
 ## Freeze and confirm
 
+For a direct command run, check multiple projects with **V → Space** and press **Ctrl+P**. The palette shows workspace definitions only. Select a process or workflow, set repository bindings and press **Ctrl+S** to preview all targets. **L** saves the batch and runs it in order, stopping on failure, cancellation or drift. Review any risk warnings before continuing. Prompt and internal commands show an ordered target list. Launch each preview separately; task creation and successful terminal exits advance to the next preview when the catalog is idle. Navigation actions open the selected page. The **Enter** flow below lets you advance manually.
+
 1. Search, for example `framework:spring-boot version:3.x`. Inspect evidence with lowercase w. In V mode use Space or checkboxes, P for the current page, A for all matches, C to clear, Esc to discard. Filtering keeps selected IDs. New matches are excluded until selected.
 2. Press Enter. Review hidden entries with Space, reorder with minus/plus and remove with D. Resolve stale or unavailable targets before Ctrl+S. Match evidence is a hint; review each repository binding yourself.
 3. Choose **Create tasks only**, **Create tasks and run sequentially** or **Run workspace command**. For tasks, choose a workspace task or write a one-off TODO. Choose whether to copy dates. Review the title, priority, body, criteria, child IDs and repositories. Agent prompts include only approved references for that project. The tool may send information to its provider.
@@ -33,7 +35,7 @@ Schema 1 counts partition targets. Compare each item's `state` with `task_status
 
 ## Env
 
-Use Alt+5 or `g5`, N. Definitions under `projects/<id>/environments/<id>.md` include private host and user metadata. Optional repo, component and target links describe the endpoint. Archive preserves the record. Never enter private keys or credentials into notes. Identity paths and observations live in the local user cache under `projecthub/ssh`. Changes to the endpoint or machine invalidate previous success.
+Use `g5`, N. Definitions under `projects/<id>/environments/<id>.md` include private host and user metadata. Optional repo, component and target links describe the endpoint. Archive preserves the record. Never enter private keys or credentials into notes. Identity paths and observations live in the local user cache under `projecthub/ssh`. Changes to the endpoint or machine invalidate previous success.
 
 Choose **Check SSH**, enter an absolute local identity path or leave it blank for the local agent, review the exact destination and confirm. The bounded public-key handshake verifies `~/.ssh/known_hosts`. For unknown or changed keys verify the fingerprint independently with the administrator first. ProjectHub never enrolls keys, opens a remote session or requests a command. Authenticated means that this identity worked for that user. It establishes no deployment or sudo permissions. Rejection does not establish that a specific key is absent.
 

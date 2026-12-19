@@ -22,10 +22,12 @@ See the [verification report](docs/v0.8-verification.md) and [pending owner walk
 
 ## Everyday controls, workspace tasks and batches
 
-* **Alt+1–5** or **g**, then **1–5**, focuses Repositories, Resources, Tasks, Recent events or Env in Overview. Click a heading to focus or its action to add an item or open History. Plain digits still open tabs. Use Enter or Space on a choice, arrows to browse, Enter to accept and Esc to go back.
+* Press **g**, then **1–5**, to focus Repositories, Resources, Tasks, Recent events or Env in Overview. The active section expands from four to seven rows and scrolls into view. Click a heading to focus or its action to add an item or open History. Plain digits still open tabs.
 * Drag across visible text to copy. **Ctrl+Y** retries, **Esc** clears and **Ctrl+N** switches to native terminal selection and back. Settings also offers manual copy. **4** offers a task handoff or a task-free OpenCode session in a reviewed repository.
 * **Shift+W** opens workspace tasks even before the first project exists. **V** selects projects; **Space** toggles a row, **P** selects the page and **A** all matches. Review with Enter, then Ctrl+S. Choose task distribution, sequential agent work or a workspace command. Reopen saved work with **X → Batches**. Every project requires an explicit continuation.
-* **6 → N** opens the [command builder](docs/commands.md). **Ctrl+E** opens Markdown. **Alt+5 → N** adds a private endpoint. SSH checks require explicit confirmation and a verified host key.
+* **B** in the catalog creates a workspace command. **6 → N** opens the [command builder](docs/commands.md) in a project. **Ctrl+E** opens Markdown. **g 5 → N** adds a private endpoint. SSH checks require explicit confirmation and a verified host key.
+* With multiple projects checked, **Ctrl+P** or **:** lists workspace commands. Choose a process or workflow, review repository bindings with **Ctrl+S**, then press **L** in the preview to run in selection order. The batch stops on failure or cancellation. Prompts and internal commands open a target list for individual previews.
+* In discovery, open a repository and choose **Ctrl+G → Create a new project** or select an existing project. Save with **Ctrl+S**, then **End → Enter** to review registration.
 
 See [workspace tasks, batches and SSH](docs/workspace-batches.md), [v0.7 verification](docs/v0.7-verification.md) and the [pending owner checklist](docs/review-after-v0.7.md).
 
@@ -85,7 +87,7 @@ The filename stem must match `code` (e.g. `de` or `pt-br`). `en` and `ru` are re
 
 ## Controls
 
-* **Catalog.** N creates a project, E edits it. Set `stage: archived` to archive. To restore, choose F → Archived and change the stage. `/` starts live search, Esc cancels. Navigate with ↑/↓, Home/End and PgUp/PgDn. Press Enter or click a project name to open it. Q quits.
+* **Catalog.** N creates a project, E edits it. Set `stage: archived` to archive. To restore, choose F → Archived and change the stage. `/` starts live search, Esc cancels. Navigate with ↑/↓, Home/End and PgUp/PgDn. Press Enter or click a project name to open it. The catalog and Overview show indexed languages and frameworks (— if unavailable). Q and Ctrl+E → `quit` ask for confirmation; Tab → Enter confirms, Esc cancels.
 * **Settings (S).** Under Machine roots, enter one mapping per line, e.g. `code=/absolute/path` or `docs=C:\Documents`. `root://code/service` resolves under `code`. Absolute paths also work. `?` and `doctor` show the machine ID from `PHUB_MACHINE` or the hostname. S also opens diagnostics.
 * **Project.** 1 overview, 2 releases, 3 tasks, 4 agent, 6 commands, 7 history. 0 returns to the catalog, Esc goes back. Tab and Shift+Tab move between overview sections. For repositories and resources, N adds, E edits, Enter shows details, O opens the system handler and D unlinks after confirmation. Files and history remain intact. L loads the full commit list for a repository. Use ←/→ to filter history.
 * **Tasks.** N creates, E edits, M changes status. F filters, including ideas, completed and archived tasks. Open statuses: `todo`, `doing`, `review`. In the form Ctrl+G and Ctrl+D toggle repository and resource links. Use `## Acceptance Criteria`, `- [ ]` and `- [x]` in Markdown. Legacy Russian acceptance headings are recognized in every interface language. Enter inserts a newline in multiline fields.
@@ -191,6 +193,6 @@ PowerShell: `$env:PHUB_SNAPSHOTS="$PWD\snapshots"` then `go test -count=1 ./inte
 | A05–A07 | `TestGitStates`, `TestPorcelain`, `TestClassify`, `TestGroups`, `TestConcurrentRecord`, `TestFactsAndArguments`: branches, revert, shallow clones, invalid SHA, duplicates and voids |
 | A09, UI01–UI03 | `TestFrames`, `TestDialogAndEmptySnapshots`, `TestUI02`, `TestUI03`: geometry, colors, sizes and Unicode |
 | UI04–UI07 | `TestRecordFromTUI`, `TestUI05And06`, `TestUI07`: confirmation, keyboard, mouse, filters, resizing and empty states |
-| UI08 | In a PTY with a tracked repository try Enter → 2 → R → Esc → 3 → 7 → ! → Esc → 0 → Q. Check cursor, input and screen restoration. Repeat project and task creation in a separate workspace at 80×24. |
+| UI08 | In a PTY with a tracked repository try Enter → 2 → R → Esc → 3 → 7 → ! → Esc → 0 → Q → Tab → Enter. Check cursor, input and screen restoration. Repeat project and task creation in a separate workspace at 80×24. |
 
 **Manual external application checks on each OS.** In a test workspace link an external `Plan.md`, `My file.pdf`, folder, HTTPS URL and Obsidian note with spaces and `&` in its name. Open each via Enter → O. Linux uses `xdg-open`, macOS uses `open`, Windows uses `ShellExecuteW`. Verify the selected file or note. If no handler exists, check that details show the address. Unlink with D, confirm and verify that the original remains intact. For safety, automatic file opening is limited to common document and image formats listed in `internal/platform/resources.go`.

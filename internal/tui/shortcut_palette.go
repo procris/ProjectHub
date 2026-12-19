@@ -11,6 +11,7 @@ import (
 
 type commandPalette struct {
 	project             *domain.Project
+	targets             []domain.BatchTarget
 	task                *command.TaskRef
 	entries, visible    []command.Entry
 	index               shortcutIndex
@@ -24,6 +25,9 @@ func (s *commandPalette) update(d *dialog) {
 		text = "^" + s.prefix + "_"
 	}
 	d.title = text + " · " + i18n.T("Commands") + " · " + s.project.Title
+	if len(s.targets) > 0 {
+		d.title = text + " · workspace · " + i18n.Count(len(s.targets), "project", "projects")
+	}
 	d.hint = i18n.T("F1 Shortcuts")
 	d.err = s.index.warning
 	s.visible = nil
@@ -74,7 +78,7 @@ func (s *commandPalette) activate(m *Model, i int) {
 	fresh := m.app.Commands.List(s.project)
 	if s.prefix != "" {
 		pair := s.index.pairs[e.Key]
-		keys := m.shortcutIndex(s.project, fresh).keys[pair]
+		keys := m.paletteIndex(s.project, fresh, len(s.targets) > 0).keys[pair]
 		if len(s.index.keys[pair]) != 1 || len(keys) != 1 || keys[0] != e.Key {
 			d.err = i18n.T("Shortcut changed or ambiguous · reopen palette")
 			return
@@ -83,6 +87,14 @@ func (s *commandPalette) activate(m *Model, i int) {
 	for _, current := range fresh {
 		if current.Key == e.Key && current.Hash == e.Hash && current.Problem == "" {
 			s.restore(d)
+			if len(s.targets) > 0 {
+				if e.Def.Executor == "internal" || e.Def.Executor == "prompt" {
+					m.interactiveTargets(e, s.targets, d)
+					return
+				}
+				m.workspaceBatch(e.Key, s.targets)
+				return
+			}
 			m.preview(command.Request{Project: s.project.ID, Name: e.Key, Task: s.task}, d)
 			return
 		}

@@ -7,9 +7,33 @@ import (
 	. "github.com/procris/ProjectHub/internal/domain"
 	"github.com/procris/ProjectHub/internal/i18n"
 	"github.com/procris/ProjectHub/internal/storage/markdown"
+	"slices"
 	"strings"
 	"time"
 )
+
+func (m *Model) workspacePalette(ids []string) {
+	p := m.C.Find(ids[0])
+	s := &commandPalette{project: p, page: m.page, row: m.row}
+	for _, id := range ids {
+		target := m.C.Find(id)
+		s.targets = append(s.targets, BatchTarget{Project: id, ProjectHash: target.Hash})
+	}
+	for _, e := range m.app.Commands.List(p) {
+		if strings.HasPrefix(e.Key, "workspace/") {
+			s.entries = append(s.entries, e)
+		}
+	}
+	s.index = m.paletteIndex(p, s.entries, true)
+	m.menu("", []string{""}, func(i int) tea.Cmd { s.activate(m, i); return nil })
+	m.modal.palette = s
+	s.update(m.modal)
+}
+
+func (m *Model) workspaceBatch(key string, targets []BatchTarget) {
+	b := Batch{Doc: markdown.Fresh("batch"), Action: "command", Command: key, Created: time.Now().UTC(), Targets: slices.Clone(targets)}
+	m.bindTargets(b, true)
+}
 
 func (m *Model) batchActions(ids []string) {
 	parent := m.modal
@@ -75,6 +99,9 @@ func (m *Model) batchActions(ids []string) {
 	m.modal.prev = parent
 }
 func (m *Model) batchBindings(b Batch) {
+	m.bindTargets(b, false)
+}
+func (m *Model) bindTargets(b Batch, runAll bool) {
 	parent := m.modal
 	if b.Action == "agent" && m.agent == nil {
 		_, hash, err := application.BatchLauncher()
@@ -88,6 +115,10 @@ func (m *Model) batchBindings(b Batch) {
 	var choices [][]string
 	for _, t := range b.Targets {
 		p := m.C.Find(t.Project)
+		if p == nil || p.Hash != t.ProjectHash {
+			m.details(t.Project, "BATCH_DRIFT")
+			return
+		}
 		labels = append(labels, t.Project)
 		var ids []string
 		if b.Action != "agent" || len(p.Active()) > 1 {
@@ -169,14 +200,30 @@ func (m *Model) batchBindings(b Batch) {
 				m.modal.prev = d
 				return nil
 			}
-			m.confirm(i18n.T("Save batch"), strings.Join(lines, "\n"), func() tea.Cmd {
+			save := func() tea.Cmd {
 				return m.async(func() error { return app.ConfirmBatch(ctx, frozen, msg) }, func() tea.Cmd {
 					m.selectionUI = selectionUI{}
 					m.modal = nil
+					if runAll {
+						view, err := app.Batch(frozen.ID)
+						if err != nil {
+							m.details(i18n.T("Batches"), err.Error())
+							return m.scan()
+						}
+						return m.launchJob(command.Plan{}, "", msg, &view, true)
+					}
 					m.batchDetail(frozen.ID)
 					return m.scan()
 				})
-			})
+			}
+			if runAll {
+				m.details(i18n.T("Preview")+" · "+b.Command, lines...)
+				m.modal.prev = d
+				m.modal.hint = i18n.T("L Run sequentially")
+				m.modal.actions = map[string]func() tea.Cmd{"l": save}
+			} else {
+				m.confirm(i18n.T("Save batch"), strings.Join(lines, "\n"), save)
+			}
 			return nil
 		})
 	})

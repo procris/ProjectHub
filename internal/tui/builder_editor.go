@@ -65,12 +65,15 @@ func (e *sourceEditor) layout(w, h int) ([]sourceRow, int, int) {
 	return rows, min(w-1, x), y
 }
 
+func sourceHints(w int) []string {
+	return hintLines(insertHint()+" · "+i18n.T("Ctrl+S Apply to draft · Esc Back"), w-8)
+}
 func (e *sourceEditor) viewport(w, h int) ([]string, int) {
 	lines := errorLines(e.err, w-8, h/3)
 	if len(lines) == 0 {
 		lines = []string{""}
 	}
-	return lines, h - 3 - len(lines)
+	return lines, h - 2 - len(sourceHints(w)) - len(lines)
 }
 
 func (v *canvas) drawEditor() {
@@ -85,14 +88,17 @@ func (v *canvas) drawEditor() {
 	for i, r := range rows[e.top:min(len(rows), e.top+h)] {
 		body[i+len(errors)] = e.source[r.start:r.end]
 	}
-	body[len(body)-1] = insertHint() + " · " + i18n.T("Ctrl+S Apply to draft · Esc Back")
+	hints := sourceHints(v.W)
+	copy(body[len(body)-len(hints):], hints)
 	title := "Markdown"
 	if e.prompt {
 		title = i18n.T("Prompt")
 	}
 	v.frame(0, 1, v.w, f("%s · %d/%d", title, y+1, len(rows)), body, accent)
-	v.action(v.H-1, "F2 "+i18n.T("Insert placeholder"), "f2")
-	v.hotkeys(v.H-1, 0, v.lines[v.H-2])
+	v.action(v.H-len(hints), "F2 "+i18n.T("Insert placeholder"), "f2")
+	for i, line := range hints {
+		v.hotkeys(v.H-len(hints)+i, 2, line)
+	}
 	for i := range errors {
 		v.paint(2+i, 2, v.w-4, failure, background, true)
 	}

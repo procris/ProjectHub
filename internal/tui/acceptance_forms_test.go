@@ -58,7 +58,7 @@ func TestG01OverviewActions(t *testing.T) {
 	}{
 		{1, "[N] Add"}, {2, "[N] Add"}, {3, "[N] New"}, {4, "[7] History"}, {5, "[N] Add"},
 	} {
-		header := f("[Alt+%d]", tc.block)
+		header := f("[g %d]", tc.block)
 		t.Run(header, func(t *testing.T) {
 			m := formsModel(t, testCatalog(1))
 			press(m, "enter")
@@ -102,7 +102,7 @@ func TestG01AddTwiceAndReload(t *testing.T) {
 	for _, block := range []int{1, 2, 3, 5} {
 		press(m, "g", f("%d", block))
 		for i := 1; i <= 2; i++ {
-			formsClick(t, m, f("[Alt+%d]", block), "[N]")
+			formsClick(t, m, f("[g %d]", block), "[N]")
 			d := m.modal
 			d.fields[0].input.SetValue(f("entry-%d", i))
 			switch block {
@@ -136,7 +136,7 @@ func TestG02OverviewShortcuts(t *testing.T) {
 	m := formsModel(t, testCatalog(1))
 	press(m, "enter")
 	for i := 1; i <= 5; i++ {
-		m.Update(tea.KeyPressMsg{Mod: tea.ModAlt, Code: rune('0' + i)})
+		press(m, f("g%d", i))
 		if m.block != i || m.page != "1" {
 			t.Fatal(m.position)
 		}
@@ -177,7 +177,7 @@ func TestG03OverviewResizeAndRemoval(t *testing.T) {
 				if m.block != i {
 					t.Fatal(m.position)
 				}
-				header := f("[Alt+%d]", i)
+				header := f("[g %d]", i)
 				formsClick(t, m, header, header)
 				if m.block != i || m.page != "1" || m.modal != nil {
 					t.Fatal(view(m))
@@ -195,7 +195,7 @@ func TestG03OverviewResizeAndRemoval(t *testing.T) {
 	if m.row != 1 || m.ids()[m.row] != "b" {
 		t.Fatal(m.position)
 	}
-	formsClick(t, m, "[Alt+1]", "[N] Add")
+	formsClick(t, m, "[g 1]", "[N] Add")
 	if m.modal == nil || m.modal.kind != "form" {
 		t.Fatal(view(m))
 	}

@@ -9,16 +9,16 @@ import (
 type overviewBlock struct {
 	id                 int
 	title, action, key string
-	col, line, limit   int
+	limit              int
 	alwaysMore         bool
 }
 
 var overviewBlocks = []overviewBlock{
-	{1, "01 Repositories", "[N] Add", "n", 0, 0, 3, false},
-	{2, "02 Resources", "[N] Add", "n", 0, 1, 3, false},
-	{3, "03 Tasks", "[N] New", "n", 1, 0, 3, true},
-	{4, "04 Recent events", "[7] History", "7", 1, 1, 4, true},
-	{5, "Env", "[N] Add", "n", 0, 2, 3, true},
+	{1, "01 Repositories", "[N] Add", "n", 6, false},
+	{2, "02 Resources", "[N] Add", "n", 6, false},
+	{3, "03 Tasks", "[N] New", "n", 6, true},
+	{4, "04 Recent events", "[7] History", "7", 6, true},
+	{5, "Env", "[N] Add", "n", 6, true},
 }
 
 func (b overviewBlock) ids(p *Project) []string {
@@ -48,7 +48,7 @@ func (b overviewBlock) ids(p *Project) []string {
 	return a
 }
 func (b overviewBlock) header(count, w int) string {
-	return pair(f("[Alt+%d] %s · %d", b.id, i18n.T(b.title), count), i18n.T(b.action), w-6)
+	return pair(f("[g %d] %s · %d", b.id, i18n.T(b.title), count), i18n.T(b.action), w-6)
 }
 func (m *Model) focusBlock(id int) {
 	if id < 1 || id > len(overviewBlocks) {

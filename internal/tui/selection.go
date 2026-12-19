@@ -137,6 +137,9 @@ func (v *canvas) selectionBar(ps []*domain.Project) {
 	v.put(7, 0, pair(counts, clear, v.w))
 	v.action(7, clear, "c")
 	v.help = i18n.T("Space Toggle   P Page   A All matching   Enter Review   Esc Cancel")
+	if len(v.picks) > 1 {
+		v.help += "   " + i18n.T("Ctrl+P Workspace commands")
+	}
 }
 
 func (m *Model) projectBlocker(pick projectPick) string {
@@ -163,6 +166,10 @@ func (m *Model) projectBlocker(pick projectPick) string {
 }
 
 func (m *Model) reviewProjects(row int, acknowledged map[string]bool) {
+	m.reviewSelection(row, acknowledged, false)
+}
+
+func (m *Model) reviewSelection(row int, acknowledged map[string]bool, commands bool) {
 	if len(m.picks) == 0 {
 		m.modal = nil
 		return
@@ -203,7 +210,7 @@ func (m *Model) reviewProjects(row int, acknowledged map[string]bool) {
 		id := m.picks[d.idx].id
 		if hidden[id] {
 			acknowledged[id] = !acknowledged[id]
-			m.reviewProjects(d.idx, acknowledged)
+			m.reviewSelection(d.idx, acknowledged, commands)
 		}
 		return nil
 	}
@@ -213,24 +220,28 @@ func (m *Model) reviewProjects(row int, acknowledged map[string]bool) {
 			i, j := d.idx, d.idx+step
 			if j >= 0 && j < len(m.picks) {
 				m.picks[i], m.picks[j] = m.picks[j], m.picks[i]
-				m.reviewProjects(j, nil)
+				m.reviewSelection(j, nil, commands)
 			}
 			return nil
 		}
 	}
 	d.actions["d"] = func() tea.Cmd {
 		m.picks = slices.Delete(m.picks, d.idx, d.idx+1)
-		m.reviewProjects(d.idx, nil)
+		m.reviewSelection(d.idx, nil, commands)
 		return nil
 	}
 	d.actions["ctrl+s"] = func() tea.Cmd {
 		ids, blocked := m.freezeProjects(acknowledged)
 		if blocked >= 0 {
-			m.reviewProjects(blocked, acknowledged)
+			m.reviewSelection(blocked, acknowledged, commands)
 			m.modal.err = i18n.T("Review hidden projects or remove blocked targets")
 			return nil
 		}
-		m.batchActions(ids)
+		if commands {
+			m.workspacePalette(ids)
+		} else {
+			m.batchActions(ids)
+		}
 		return nil
 	}
 }
