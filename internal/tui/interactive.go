@@ -4,7 +4,6 @@ import (
 	"errors"
 	"os/exec"
 	"path/filepath"
-	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/procris/ProjectHub/internal/application"
@@ -42,8 +41,7 @@ func (m *Model) agentChooser(p *Project) {
 			m.modal.prev = prev
 			return nil
 		}
-		m.interactiveRepos(p)
-		return nil
+		return m.interactiveRepos(p)
 	})
 }
 
@@ -57,7 +55,7 @@ func interactiveProblem(r Repo) string {
 	return ""
 }
 
-func (m *Model) interactiveRepos(p *Project) {
+func (m *Model) interactiveRepos(p *Project) tea.Cmd {
 	prev := m.modal
 	repos := p.Active()
 	switch {
@@ -69,8 +67,7 @@ func (m *Model) interactiveRepos(p *Project) {
 			return nil
 		})
 	case len(repos) == 1 && interactiveProblem(repos[0]) == "":
-		m.reviewInteractive(p, repos[0])
-		return
+		return m.openInteractive(p, repos[0])
 	default:
 		var rows []string
 		for _, r := range repos {
@@ -85,34 +82,34 @@ func (m *Model) interactiveRepos(p *Project) {
 				m.modal.err = problem
 				return nil
 			}
-			m.reviewInteractive(p, repos[i])
-			return nil
+			return m.openInteractive(p, repos[i])
 		})
 	}
 	m.modal.prev = prev
+	return nil
 }
 
-func (m *Model) reviewInteractive(p *Project, r Repo) {
+func (m *Model) openInteractive(p *Project, r Repo) tea.Cmd {
 	cmd, err := (application.OpenCode{}).Interactive(m.ctx, r.Dir)
 	if err != nil {
-		m.modal.err = err.Error()
-		return
+		if m.modal == nil {
+			return m.notify(err.Error())
+		}
+		return m.bad(err)
 	}
-	text := strings.Join([]string{cmd.Path, r.Dir, i18n.T("OpenCode can modify files and send context to its provider.")}, "\n")
-	m.confirm(i18n.T("Launch OpenCode?"), text, func() tea.Cmd {
-		app, ctx := m.app, m.ctx
-		var held *lease.Lease
-		var session *exec.Cmd
-		return m.async(func() error {
-			var err error
-			session, held, err = app.BeginInteractive(ctx, p, r, cmd.Path)
-			return err
-		}, func() tea.Cmd {
-			m.modal.wait = true
-			return tea.ExecProcess(session, func(err error) tea.Msg {
-				held.Release()
-				return result{after: func() tea.Cmd { return m.finishInteractive(err) }}
-			})
+	m.details("OpenCode", cmd.Path, r.Dir, i18n.T("Working…"))
+	app, ctx := m.app, m.ctx
+	var held *lease.Lease
+	var session *exec.Cmd
+	return m.async(func() error {
+		var err error
+		session, held, err = app.BeginInteractive(ctx, p, r, cmd.Path)
+		return err
+	}, func() tea.Cmd {
+		m.modal.wait = true
+		return tea.ExecProcess(session, func(err error) tea.Msg {
+			held.Release()
+			return result{after: func() tea.Cmd { return m.finishInteractive(err) }}
 		})
 	})
 }

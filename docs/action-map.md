@@ -156,7 +156,6 @@ inventory checks; executing the TUI workflows requires separate integration test
 | Ctrl+G | Link form | `choose.source` | `choose source` | --project id | project draft | Pick a source project | view | — | TestRegistry |
 | Ctrl+T | Link form | `choose.type` | `choose type` | --project id | project draft | Pick a custom relationship type | view | — | TestRegistry |
 | N | 6 Commands | `create.command` | `create command` | --project id | project | Draft a command definition | write | — | TestRegistry |
-| X | 6 Commands | `revoke.trust` | `revoke trust` | --project id | project | Clear command trust | write | — | TestRegistry |
 | H | 6 Commands | `command.history` | `command history` | --project id | project | Inspect recent command runs | view | — | TestRegistry |
 | Enter | 6 Commands | `preview.command` | `preview command` | --project id | project command | Inspect a command plan | view | — | TestRegistry |
 | E | 6 Commands | `edit.command` | `edit command` | --project id | project command | Edit a command definition | write | — | TestRegistry |
@@ -234,9 +233,10 @@ builder_rows.go:cwdActions ctrl+d ctrl+d
 builder_typed.go:insertAction ctrl+space f2
 choices.go:pick backspace enter
 choices.go:choiceKey ctrl+s enter left left right space space
-commands.go:commandKey d delete e enter f1 h k n o r x
+commands.go:commandKey d delete e enter f1 h k n o r
 commands.go:preview e f l m r
 commands.go:showCommand a delete r r
+commands.go:showConflict c
 decisions.go:showDecision p s t
 delivery.go:deliveryKey a c c e enter h j n p r u
 details.go:object d e o
@@ -249,7 +249,7 @@ forms.go:release ctrl+d ctrl+g ctrl+r
 forms.go:releaseHistory v
 git.go:gitDetail c
 inbox.go:inbox / n
-interactive_commands.go:interactivePreview e l l m r t t
+interactive_commands.go:interactivePreview e l m r t t
 mouse.go:mouseKey ctrl+n ctrl+y esc
 navigation.go:input ! 0 1 2 3 4 5 6 7 : ? ctrl+c ctrl+c ctrl+e ctrl+p ctrl+r down end esc esc esc g home i k left left left left pgdown pgup q right right right s shift+left shift+right shift+tab shift+tab shift+w t tab up v
 portfolio.go:guided ctrl+v

@@ -108,8 +108,7 @@ func (m *Model) previewStarter(p Project, s Starter) tea.Cmd {
 				})
 			},
 			"s": func() tea.Cmd {
-				m.confirm(i18n.T("Save starter"), next.Brief, func() tea.Cmd { return m.write(func() error { return m.app.SaveStarter(m.ctx, p, next) }) })
-				return nil
+				return m.write(func() error { return m.app.SaveStarter(m.ctx, p, next) })
 			}}
 		return nil
 	})
@@ -161,8 +160,7 @@ func (m *Model) savedStarters(p *Project) {
 		d.hint = i18n.T("T Create task   P Preview in OpenCode   F Prepare transfer")
 		d.actions = map[string]func() tea.Cmd{
 			"t": func() tea.Cmd {
-				m.confirm(i18n.T("Create task"), s.Title, func() tea.Cmd { return m.write(func() error { _, e := m.app.StarterTask(p.ID, s.ID); return e }) })
-				return nil
+				return m.write(func() error { _, e := m.app.StarterTask(p.ID, s.ID); return e })
 			},
 			"p": func() tea.Cmd {
 				if p.Task(s.ID) == nil || s.Repo == "" {

@@ -161,7 +161,7 @@ func (m *Model) route(a actions.Action, args map[string]string, p *Project) tea.
 	case "open agent":
 		m.agentChooser(p)
 	case "open opencode":
-		m.interactiveRepos(p)
+		return m.interactiveRepos(p)
 	case "open commands":
 		m.commandScope = nil
 		m.loadCommands(p)
@@ -198,7 +198,7 @@ func (m *Model) route(a actions.Action, args map[string]string, p *Project) tea.
 			in.filterReference()
 		}
 	case "quit":
-		m.confirm(i18n.T("Quit ProjectHub?"), "", func() tea.Cmd { return tea.Quit })
+		return tea.Quit
 	case "go back", "open catalog":
 		m.home()
 		m.restore()
@@ -379,9 +379,6 @@ func (m *Model) route(a actions.Action, args map[string]string, p *Project) tea.
 	case "shortcut help":
 		m.loadCommands(p)
 		m.shortcutHelp(p, m.shortcuts)
-	case "revoke trust":
-		m.app.Commands.Revoke()
-		return m.notify(i18n.T("Trust revoked"))
 	case "command history", "compare adoption", "resume command", "reconcile task":
 		m.commandHistory(p)
 	case "set shortcut", "record shortcut", "edit command", "disable command", "delete command", "open command file":

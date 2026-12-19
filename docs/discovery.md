@@ -32,7 +32,7 @@ Default limits: four workers, depth 32, 50,000 entries per tree, 4 MiB per manif
 
 ## Local document privacy
 
-Add a local file, directory or Obsidian note resource. Under **S → Document permissions**, select the resource and review the resolved location and limits. Grant only the directory you intend to search. A vault note grants that note alone. Links and URL resources grant nothing. Permission is bound to the machine, project, resource and resolved location. Revoke using the same menu. After moving a resource, revoke the outdated grant and approve the new location. Refresh after external edits.
+Add a local file, directory or Obsidian note resource. Under **S → Document permissions**, highlight the resource and review the resolved location and limits. **Enter** immediately toggles search access. Grant only the directory you intend to search. A vault note grants that note alone. Links and URL resources grant nothing. Permission is bound to the machine, project, resource and resolved location. Revoke using the same menu. After moving a resource, revoke the outdated grant and approve the new location. Refresh after external edits.
 
 Search covers UTF-8 `.md`, `.markdown`, `.txt` and simple text PDFs. Whitespace is folded within paragraphs or a page. **W → Enter** shows the local excerpt and locator. **O** opens the resource normally; use the displayed line or page to navigate. No snippets are saved or sent to agents. Avoid putting private text in shell history.
 

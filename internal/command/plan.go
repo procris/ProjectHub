@@ -70,6 +70,9 @@ type Progress struct {
 }
 
 func (r Review) Lines() []string {
+	if r.Stage == "danger" {
+		return append(r.Details, r.Plan.Lines()...)
+	}
 	if r.Plan.Copy != nil {
 		question := i18n.T("Approve these local file writes? No staging or commit.")
 		switch r.Stage {

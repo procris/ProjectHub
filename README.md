@@ -15,7 +15,7 @@ In Windows Terminal use `.\phub.exe` and Windows paths. Without `--home`, Projec
 
 * From the catalog, press **Ctrl+E**, type **c**, press **Tab**, type **t**, press **Right**, then **Enter**. This opens a task draft for the highlighted project, even with other projects checked. **?** searches the [action map](docs/action-map.md); Enter in that browser inserts a phrase. Try `create task --title "Update dependencies" --priority high`.
 * **6 → N** adds Process, Workflow, Prompt or Internal commands. [Two ready-to-use examples](docs/commands.md#interactive-commands) cover task creation and separate-terminal OpenCode. In the builder, **Ctrl+E** still edits Markdown.
-* Select **push git** on page **6**, press **K**, enter `GP`, then **Ctrl+S**. **Ctrl+P → Ctrl+G → Ctrl+P** opens the normal preview. No push happens until you approve it. The pair is optional. **F1** in the palette shows assignments.
+* Select **push git** on page **6**, press **K**, enter `GP`, then **Ctrl+S**. **Ctrl+P → Ctrl+G → Ctrl+P** opens the normal preview. Press **L** to run the workflow, including the push. The pair is optional. **F1** in the palette shows assignments.
 * If a release shows **Recorded · comparison unavailable**, inspect **2 → H**, then **2 → D**. [Check and repair the path](docs/release-troubleshooting.md) before considering any ledger change. There is no `lstat` program to install.
 
 See the [verification report](docs/v0.8-verification.md) and [pending owner walkthrough](docs/review-after-v0.8.md).
@@ -105,13 +105,15 @@ Press **A** on a task or **4** in a project. Use ↑/↓ and Enter to choose the
 
 * **E** edits the prompt, **G** regenerates it, **P** previews and **C** copies. If the clipboard is unavailable, select the text in the read-only dialog. These actions work without Git or OpenCode. Escape closes the draft without changing the task.
 * Built-in implementation, planning and review instructions default to English independently of the UI. Add plain UTF-8 templates under `templates/<id>.md` (up to 1 MiB). Use `{{task}}` for the project and task including the original Markdown, `{{paths}}` for selected paths. Missing sections are appended. Templates do not evaluate expressions.
-* **Copy only** is the default. **Interactive** starts `opencode` in the selected directory; copy with C first, then paste in OpenCode. **Foreground command** sends the prompt to `opencode run` on stdin. Use a CLI supporting piped input. Press Esc to cancel the foreground process. If the CLI does not support this transport, use copy only. ProjectHub never enables automatic permission approval.
-* **L** shows the directory, branch, selected paths and final prompt for execution. Scroll with ↑/↓. Tab, Enter confirms. **OpenCode can edit files and send context to its configured provider.** The checklist controls prompt references. The external tool retains its own filesystem access, configuration, permissions and logging. Use trusted workspaces and review sensitive text before launching.
+* **Copy only** is the default. **Interactive** starts `opencode` in the selected directory; copy with C first, then paste in OpenCode. **Foreground command** sends the prompt to `opencode run` on stdin. Use a CLI supporting piped input. Press Esc to cancel the foreground process. If the CLI does not support this transport, use copy only.
+* **P** previews the prompt. **L** launches the selected mode directly. Opening OpenCode from the repository picker starts the session in the chosen directory. **OpenCode can edit files and send context to its configured provider.** The external tool retains its own permissions and logging. Use trusted workspaces and review sensitive text before launching.
 * On return, compare HEAD and dirty file counts. Concurrent edits may contribute. A successful process exit offers **R** to move the task to review. ProjectHub never automatically marks it done, records a release or deploys. An unfinished run is shown as unverified and is never restarted automatically.
 
 ## Custom commands and workflows
 
-Select one project and press **Ctrl+P** or **:**. Search for `push git` and press Enter to preview. **6** opens the command editor and recent runs. Use **F** to select paths, **E** to adjust inputs, **M** to enter a commit message and **L** to request approval. Review the staged diff before committing. Decline remote verification to finish locally. A push requires another confirmation and leaves deployment status unchanged.
+Select one project and press **Ctrl+P** or **:**. Search for `push git` and press Enter to preview. **6** opens the command editor and recent runs. Use **F** to select paths, **E** to adjust inputs and **M** to enter a commit message. Review the plan before pressing **L**: this starts the entire workflow, including commit, remote checks and push. A push leaves deployment status unchanged.
+
+ProjectHub asks once for detected risks such as deletion, overwriting files and force pushes. Detection cannot predict arbitrary program, script, hook or agent behavior. If **ROOT_BUSY** appears, check the directory and owner PID. **C** is available only when all conflicting owners appear to have exited. Verify their children have stopped before confirming, then retry manually.
 
 ```sh
 phub command list --project PROJECT_ID

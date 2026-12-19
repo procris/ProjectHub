@@ -268,24 +268,27 @@ func (m *Model) permissions() {
 	}
 	m.menu(i18n.T("Document permissions"), lines, func(i int) tea.Cmd {
 		choice := choices[i]
-		action := "Allow document search"
+		machine := m.C.Machine
 		if grants[choice.key] != "" {
-			action = "Revoke document search"
+			delete(grants, choice.key)
+		} else {
+			grants[choice.key] = choice.hash
 		}
-		lim := portfolio.Defaults()
-		m.confirm(i18n.T(action), choice.key+"\n"+choice.path+"\n"+f(i18n.T("Local text only · %d bytes/file · %d pages · hidden files and links excluded"), lim.Document, lim.Pages), func() tea.Cmd {
-			machine := m.C.Machine
-			if grants[choice.key] != "" {
-				delete(grants, choice.key)
-			} else {
-				grants[choice.key] = choice.hash
-			}
-			machine.DocumentGrants = grants
-			m.invalidateIndex()
-			m.needIndex = false
-			m.indexing = false
-			return m.write(func() error { return m.app.Save(&machine) })
-		})
-		return nil
+		machine.DocumentGrants = grants
+		m.invalidateIndex()
+		m.needIndex = false
+		m.indexing = false
+		return m.write(func() error { return m.app.Save(&machine) })
 	})
+	if len(choices) > 0 {
+		m.modal.describe = func(i int) string {
+			choice := choices[i]
+			action := "Allow document search"
+			if grants[choice.key] != "" {
+				action = "Revoke document search"
+			}
+			lim := portfolio.Defaults()
+			return i18n.T(action) + " · " + choice.path + "\n" + f(i18n.T("Local text only · %d bytes/file · %d pages · hidden files and links excluded"), lim.Document, lim.Pages)
+		}
+	}
 }

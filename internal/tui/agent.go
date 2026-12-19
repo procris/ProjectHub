@@ -128,8 +128,7 @@ func (m *Model) agentKey(p *Project, k string) tea.Cmd {
 		if e != nil {
 			return m.notify(e.Error())
 		}
-		m.setupDelivery(j, d.Text)
-		return nil
+		return m.setupDelivery(j, d.Text)
 	}
 	n := len(p.Docs()) + 5
 	m.agentRow = min(m.agentRow, n-1)
@@ -189,7 +188,11 @@ func (m *Model) agentKey(p *Project, k string) tea.Cmd {
 				m.details(r.Title, warn)
 				return nil
 			}
-			m.confirm(r.Title, strings.TrimSpace(path+"\n"+warn), func() tea.Cmd { m.modal = nil; m.selectReference(p, r.ID, path); return nil })
+			if warn == "" {
+				m.selectReference(p, r.ID, path)
+			} else {
+				m.confirm(r.Title, strings.TrimSpace(path+"\n"+warn), func() tea.Cmd { m.modal = nil; m.selectReference(p, r.ID, path); return nil })
+			}
 		}
 	}
 	return nil

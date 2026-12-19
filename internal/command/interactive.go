@@ -10,6 +10,7 @@ import (
 
 	"github.com/procris/ProjectHub/internal/actions"
 	. "github.com/procris/ProjectHub/internal/domain"
+	"github.com/procris/ProjectHub/internal/lease"
 	"github.com/procris/ProjectHub/internal/platform"
 	"github.com/procris/ProjectHub/internal/storage/markdown"
 	"github.com/procris/ProjectHub/internal/terminal"
@@ -222,6 +223,11 @@ func (s *Service) ConfirmInteractive(ctx context.Context, x Interactive) (string
 	}
 	if fresh.plan.Fingerprint != x.plan.Fingerprint || fresh.Executable != x.Executable {
 		return "", errors.New("COMMAND_DRIFT")
+	}
+	if x.plan.Has("prompt") {
+		if err := lease.Check(x.Dir); err != nil {
+			return "", err
+		}
 	}
 	run, err := s.start(x.plan, x.ID)
 	if err != nil {

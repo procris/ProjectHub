@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"github.com/procris/ProjectHub/internal/gitcli"
-	"github.com/procris/ProjectHub/internal/i18n"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -38,6 +37,17 @@ func (l *Lease) Release() {
 	l.files = nil
 }
 func Acquire(paths ...string) (*Lease, error) {
+	return acquire(paths, false)
+}
+
+// Check reports existing blockers before handing off to another terminal.
+// The helper must still acquire the actual lease before spawning a process.
+func Check(path string) error {
+	_, err := acquire([]string{path}, true)
+	return err
+}
+
+func acquire(paths []string, checkOnly bool) (*Lease, error) {
 	base, err := os.UserCacheDir()
 	if err != nil {
 		return nil, err
@@ -76,23 +86,26 @@ func Acquire(paths ...string) (*Lease, error) {
 		}
 	}
 	slices.Sort(keys)
+	keys = slices.Compact(keys)
+	if checkOnly {
+		return nil, conflicts(base, keys, false)
+	}
 	l := &Lease{}
-	busy := errors.New(i18n.T("Working root busy; verify active writers before clearing a stale lease"))
-	parents := map[string]bool{}
-	own := map[string]bool{}
-	for _, k := range slices.Compact(keys) {
-		own[marker(k)] = true
+	for _, k := range keys {
 		file := filepath.Join(base, marker(k))
 		f, e := os.OpenFile(file, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 		if e != nil {
 			l.Release()
-			return nil, busy
+			if errors.Is(e, fs.ErrExist) {
+				if err := conflicts(base, keys, false); err != nil {
+					return nil, err
+				}
+				return nil, &Conflict{}
+			}
+			return nil, e
 		}
 		l.files = append(l.files, file)
 		names := ancestors(k)
-		for _, name := range names {
-			parents[name] = true
-		}
 		_, e = fmt.Fprintln(f, os.Getpid(), strings.Join(names, " "))
 		f.Close()
 		if e != nil {
@@ -102,29 +115,9 @@ func Acquire(paths ...string) (*Lease, error) {
 	}
 	// Publish before checking overlap. A racing writer must see our markers
 	// or we see theirs. Storing only hashes keeps unrelated root names private.
-	files, err := os.ReadDir(base)
-	if err != nil {
+	if err := conflicts(base, keys, true); err != nil {
 		l.Release()
 		return nil, err
-	}
-	for _, f := range files {
-		if own[f.Name()] || !strings.HasSuffix(f.Name(), ".lock") {
-			continue
-		}
-		data, e := os.ReadFile(filepath.Join(base, f.Name()))
-		if errors.Is(e, fs.ErrNotExist) {
-			continue
-		}
-		if e != nil || len(data) == 0 || parents[f.Name()] {
-			l.Release()
-			return nil, busy
-		}
-		for _, name := range strings.Fields(string(data)) {
-			if own[name] {
-				l.Release()
-				return nil, busy
-			}
-		}
 	}
 	return l, nil
 }

@@ -37,10 +37,10 @@ func TestAgentChooserTaskAndShortcut(t *testing.T) {
 func TestAgentChooserRepositories(t *testing.T) {
 	p := &Project{}
 	m := New(Catalog{})
-	open := func() {
+	open := func() tea.Cmd {
 		m.agentChooser(p)
 		m.dialogKey("down", nil)
-		m.dialogKey("enter", nil)
+		return m.dialogKey("enter", nil)
 	}
 	m.agentChooser(p)
 	menu := m.modal
@@ -69,13 +69,8 @@ func TestAgentChooserRepositories(t *testing.T) {
 	if err := os.WriteFile(path, []byte("fake"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	open()
-	if m.modal.kind != "confirm" || !strings.Contains(m.modal.lines[0], path) || !strings.Contains(m.modal.lines[0], dir) {
-		t.Fatal("wrong launch confirmation", m.modal.lines)
-	}
-	m.dialogKey("esc", nil)
-	if m.modal.idx != 1 || m.modal.kind != "menu" {
-		t.Fatal("cancel lost focus")
+	if open() == nil || m.modal.kind != "details" || !m.modal.wait || m.modal.lines[0] != path || m.modal.lines[1] != dir {
+		t.Fatal("expected direct launch", m.modal.lines)
 	}
 	p.Repos = append(p.Repos, Repo{Title: "Two", Scan: Scan{Problem: "blocked"}}, Repo{Inactive: true})
 	open()
@@ -89,11 +84,10 @@ func TestAgentChooserRepositories(t *testing.T) {
 		t.Fatal("blocked root allowed")
 	}
 	m.dialogKey("up", nil)
-	m.dialogKey("enter", nil)
+	cmd := m.dialogKey("enter", nil)
 	m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
-	m.dialogKey("enter", nil)
-	if m.modal != menu || m.draft != nil || len(p.Tasks) != 0 {
-		t.Fatal("cancel did not restore repository selection")
+	if cmd == nil || !m.modal.wait || m.draft != nil || len(p.Tasks) != 0 {
+		t.Fatal("repository selection did not launch directly")
 	}
 }
 

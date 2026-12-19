@@ -266,11 +266,11 @@ func (m *Model) linkForm(p *Project, l Link, repin bool, accept func(Link) tea.C
 			return e
 		}, func() tea.Cmd {
 			if duplicate != "" {
-				m.confirm(i18n.T("Open existing relationship"), duplicate, func() tea.Cmd { m.modal = nil; m.openRelationship(p, duplicate); return nil })
+				m.modal = nil
+				m.openRelationship(p, duplicate)
 				return nil
 			}
-			m.confirm(i18n.T("Save relationship"), f("%s ← %s · %s · %s\n%s\n%s → %s\n%s", p.ID, next.Source, next.Mode, next.Choice, next.Initial, strings.Join(next.Include, ", "), next.Destination, next.Body), func() tea.Cmd { return m.write(func() error { return m.app.SaveLink(next, head) }) })
-			return nil
+			return m.write(func() error { return m.app.SaveLink(next, head) })
 		})
 	})
 	m.modal.hint = i18n.T("Ctrl+G Source   Ctrl+T Custom type   Ctrl+S Review")

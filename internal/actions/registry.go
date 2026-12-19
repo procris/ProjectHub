@@ -205,7 +205,6 @@ func inventory() []Action {
 	add("Link form", "project draft", "Ctrl+G", "choose source", "view", "Pick a source project")
 	add("Link form", "project draft", "Ctrl+T", "choose type", "view", "Pick a custom relationship type")
 	add("6 Commands", "project", "N", "create command", "write", "Draft a command definition")
-	add("6 Commands", "project", "X", "revoke trust", "write", "Clear command trust")
 	add("6 Commands", "project", "H", "command history", "view", "Inspect recent command runs")
 	add("6 Commands", "project command", "Enter", "preview command", "view", "Inspect a command plan")
 	add("6 Commands", "project command", "E", "edit command", "write", "Edit a command definition")

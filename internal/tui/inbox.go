@@ -47,11 +47,10 @@ func (m *Model) inbox(query string) {
 				}
 				m.menu(i18n.T("Project"), names, func(index int) tea.Cmd {
 					p := m.C.Projects[index]
-					m.convert(v, p.Title+" · "+p.ID, p.ID, []string{"idea", "todo"}[j-3])
-					return nil
+					return m.convert(v, p.ID, []string{"idea", "todo"}[j-3])
 				})
 			case 5:
-				m.convert(v, i18n.T("Create project"), "", "project")
+				return m.convert(v, "", "project")
 			}
 			m.modal.prev = old
 			return nil
@@ -91,16 +90,14 @@ func (m *Model) ideaForm(v Idea) {
 		})
 	})
 }
-func (m *Model) convert(v Idea, name, project, status string) {
-	m.confirm(i18n.T("Confirm conversion"), v.Title+"\n→ "+name+" · "+label(status), func() tea.Cmd {
-		var dest markdown.Destination
-		at := m.stamp()
-		return m.async(func() error { var err error; dest, err = m.app.Convert(v, project, status, at); return err }, func() tea.Cmd {
-			m.modal = nil
-			m.deferred = nil
-			m.destination = dest
-			return m.scan()
-		})
+func (m *Model) convert(v Idea, project, status string) tea.Cmd {
+	var dest markdown.Destination
+	at := m.stamp()
+	return m.async(func() error { var err error; dest, err = m.app.Convert(v, project, status, at); return err }, func() tea.Cmd {
+		m.modal = nil
+		m.deferred = nil
+		m.destination = dest
+		return m.scan()
 	})
 }
 

@@ -51,20 +51,15 @@ func TestCommandEnableDisable(t *testing.T) {
 	m.loadCommands(p)
 	m.row = 1
 	original := m.entries[1].Text
-	press(m, "d", "enter")
-	if m.modal != nil || m.app.Commands.List(p)[1].Text != original {
-		t.Fatal("cancel changed definition")
-	}
 	for _, action := range []string{"Enable", "Disable"} {
 		if !strings.Contains(view(m), "D "+action) {
 			t.Fatal(view(m))
 		}
-		press(m, "d")
-		if m.modal == nil || m.modal.title != action+" command?" {
+		cmd := press(m, "d")
+		if cmd == nil || m.modal == nil || m.modal.kind == "confirm" {
 			t.Fatal(view(m))
 		}
-		press(m, "tab")
-		m.Update(m.dialogKey("enter", nil)())
+		m.Update(cmd())
 		m.loadCommands(p)
 		want := original
 		if action == "Enable" {

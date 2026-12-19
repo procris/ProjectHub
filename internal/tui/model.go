@@ -3,9 +3,11 @@ package tui
 import (
 	tea "charm.land/bubbletea/v2"
 	"context"
+	"errors"
 	"github.com/procris/ProjectHub/internal/application"
 	. "github.com/procris/ProjectHub/internal/domain"
 	"github.com/procris/ProjectHub/internal/i18n"
+	"github.com/procris/ProjectHub/internal/lease"
 	"slices"
 	"strings"
 	"time"
@@ -310,6 +312,11 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case promptDone:
 		if k.err != nil {
 			if m.modal == nil {
+				var conflict *lease.Conflict
+				if errors.As(k.err, &conflict) {
+					m.showConflict(conflict)
+					return m, m.scan()
+				}
 				m.modal = k.preview
 				m.modal.err = Safe(k.err.Error())
 				return m, m.scan()
@@ -370,6 +377,11 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.modal.wait = false
 		}
 		if k.err != nil {
+			var conflict *lease.Conflict
+			if errors.As(k.err, &conflict) {
+				m.showConflict(conflict)
+				break
+			}
 			if m.modal != nil {
 				if m.modal.kind == "confirm" && m.modal.prev != nil {
 					m.modal = m.modal.prev

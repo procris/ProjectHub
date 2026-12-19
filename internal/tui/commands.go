@@ -3,10 +3,12 @@ package tui
 import (
 	tea "charm.land/bubbletea/v2"
 	"context"
+	"errors"
 	"github.com/procris/ProjectHub/internal/application"
 	"github.com/procris/ProjectHub/internal/command"
 	. "github.com/procris/ProjectHub/internal/domain"
 	"github.com/procris/ProjectHub/internal/i18n"
+	"github.com/procris/ProjectHub/internal/lease"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -22,9 +24,9 @@ type commandUI struct {
 
 func (m *Model) commandHelp() string {
 	if m.row >= 0 && m.row < len(m.entries) && m.entries[m.row].Problem == "DISABLED" {
-		return i18n.T("N New · E Edit · D Enable · O File · R Reload · H Runs · X Revoke") + " · " + i18n.T("K Set shortcut")
+		return i18n.T("N New · E Edit · D Enable · O File · R Reload · H Runs") + " · " + i18n.T("K Set shortcut")
 	}
-	return i18n.T("N New · E Edit · D Disable · O File · R Reload · H Runs · X Revoke") + " · " + i18n.T("K Set shortcut")
+	return i18n.T("N New · E Edit · D Disable · O File · R Reload · H Runs") + " · " + i18n.T("K Set shortcut")
 }
 func (m *Model) commandTask(p *Project) *command.TaskRef {
 	if m.page == "6" {
@@ -111,9 +113,6 @@ func (m *Model) commandKey(p *Project, k string) tea.Cmd {
 	case "n":
 		m.editCommand(p, command.Entry{})
 		return nil
-	case "x":
-		m.app.Commands.Revoke()
-		return m.notify(i18n.T("Trust revoked"))
 	case "r":
 		return m.scan()
 	case "h":
@@ -145,11 +144,12 @@ func (m *Model) commandKey(p *Project, k string) tea.Cmd {
 	case "o":
 		return m.open(filepath.Join(m.app.Home, e.Path))
 	case "d":
-		title, change := i18n.T("Disable command?"), m.app.Commands.Disable
+		change := m.app.Commands.Disable
 		if e.Problem == "DISABLED" {
-			title, change = i18n.T("Enable command?"), m.app.Commands.Enable
+			change = m.app.Commands.Enable
 		}
-		m.confirm(title, e.Key, func() tea.Cmd { return m.write(func() error { return change(e) }) })
+		m.details(e.Key, i18n.T("Working…"))
+		return m.write(func() error { return change(e) })
 	}
 	return nil
 }
@@ -166,7 +166,7 @@ func (m *Model) preview(q command.Request, parent *dialog) {
 	if p := m.C.Find(q.Project); p != nil && m.app.Commands != nil {
 		for _, e := range m.app.Commands.List(p) {
 			if e.Key == q.Name && e.Problem == "" && (e.Def.Executor == "internal" || e.Def.Executor == "prompt") {
-				m.interactivePreview(q, e, parent, "interactive", "")
+				m.interactivePreview(q, e, parent, "interactive")
 				return
 			}
 		}
@@ -353,7 +353,7 @@ func (m *Model) startJob(p command.Plan, id, message string, b *BatchView) tea.C
 	s := m.app.Commands
 	return func() tea.Msg {
 		go func() {
-			approve := func(ctx context.Context, r command.Review) bool {
+			approve := command.ConfirmRisks(func(ctx context.Context, r command.Review) bool {
 				ch := make(chan bool, 1)
 				j.updates <- commandUpdate{job: j, review: &r, answer: ch}
 				select {
@@ -362,7 +362,7 @@ func (m *Model) startJob(p command.Plan, id, message string, b *BatchView) tea.C
 				case <-ctx.Done():
 					return false
 				}
-			}
+			})
 			progress := func(v command.Progress) {
 				select {
 				case j.updates <- commandUpdate{job: j, progress: v}:
@@ -401,7 +401,10 @@ func (m *Model) commandUpdate(u commandUpdate) tea.Cmd {
 		m.deferred = nil
 		if j.batch != "" {
 			m.batchDetail(j.batch)
-			if u.batchErr != nil {
+			var conflict *lease.Conflict
+			if errors.As(u.batchErr, &conflict) {
+				m.showConflict(conflict)
+			} else if u.batchErr != nil {
 				m.modal.err = u.batchErr.Error()
 			}
 			return m.scan()
@@ -409,19 +412,22 @@ func (m *Model) commandUpdate(u commandUpdate) tea.Cmd {
 		if r.ID != "" {
 			m.showCommand(r.ID)
 			m.modal.lines = append([]string{r.State + " · " + r.Code}, m.modal.lines...)
+			if r.Detail != "" {
+				m.modal.lines = append([]string{r.Detail}, m.modal.lines...)
+			}
 		} else {
 			m.details(i18n.T("Commands"), r.Lines()...)
+		}
+		if r.Conflict != nil {
+			m.showConflict(r.Conflict)
 		}
 		return m.scan()
 	}
 	if r := u.review; r != nil {
 		finish := func(ok bool) tea.Cmd { m.modal = j.screen; u.answer <- ok; return j.wait }
-		m.confirm(i18n.T("Approve stage")+" · "+r.Stage, strings.Join(r.Lines(), "\n"), func() tea.Cmd { return finish(true) })
+		m.confirm(i18n.T("Potentially dangerous action"), strings.Join(r.Lines(), "\n"), func() tea.Cmd { return finish(true) })
 		m.modal.choose = func(i int) tea.Cmd { return finish(i == 1) }
 		m.modal.cancel = func() tea.Cmd { return finish(false) }
-		if r.Stage == "verify" || r.Stage == "push" {
-			m.modal.hint = i18n.T("Back finishes locally")
-		}
 		return nil
 	}
 	if u.progress.Step != "" {
@@ -441,4 +447,21 @@ func (m *Model) commandUpdate(u commandUpdate) tea.Cmd {
 		j.screen.lines = append(j.screen.lines, j.states[id])
 	}
 	return j.wait
+}
+
+func (m *Model) showConflict(c *lease.Conflict) {
+	m.details("ROOT_BUSY", c.Error())
+	if !c.CanClear() {
+		return
+	}
+	m.modal.hint = i18n.T("C Clear stale locks")
+	m.modal.actions = map[string]func() tea.Cmd{"c": func() tea.Cmd {
+		m.confirm(i18n.T("Clear stale locks?"), i18n.T("Check that no child process, Git or agent is still writing. Clearing locks during a write can cause data loss.")+"\n"+c.Error(), func() tea.Cmd {
+			return m.async(c.Clear, func() tea.Cmd {
+				m.modal = nil
+				return m.notify(i18n.T("Locks cleared. Start the operation again."))
+			})
+		})
+		return nil
+	}}
 }

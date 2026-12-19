@@ -3,6 +3,7 @@ package tui
 import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/procris/ProjectHub/internal/application"
+	"github.com/procris/ProjectHub/internal/command"
 	. "github.com/procris/ProjectHub/internal/domain"
 	"github.com/procris/ProjectHub/internal/i18n"
 	"slices"
@@ -248,7 +249,7 @@ func (m *Model) planActions(r deliveryRow) {
 					return e
 				}, func() tea.Cmd {
 					if ev.Job != "" {
-						m.setupDelivery(j, "")
+						return m.setupDelivery(j, "")
 					} else {
 						m.details(d.Key(), id, d.ID, ev.Attempt, d.SHA)
 					}
@@ -292,20 +293,23 @@ func (m *Model) planActions(r deliveryRow) {
 		return nil
 	})
 }
-func (m *Model) setupDelivery(j Job, prompt string) {
+func (m *Model) setupDelivery(j Job, prompt string) tea.Cmd {
 	s := m.app.Jobs
-	m.confirm(i18n.T("Create worktree"), j.Root+" "+j.SHA, func() tea.Cmd {
-		var ticket application.Ticket
-		return m.async(func() error {
-			if e := s.Setup(m.ctx, j); e != nil {
-				return e
-			}
-			var e error
-			ticket, e = s.Review(m.ctx, j.ID, prompt)
+	m.details(i18n.T("Create worktree"), j.Root+" "+j.SHA)
+	var ticket application.Ticket
+	return m.async(func() error {
+		if e := s.Setup(m.ctx, j); e != nil {
 			return e
-		}, func() tea.Cmd {
-			m.confirm(i18n.T("B Background"), strings.Join(ticket.Lines(), "\n"), func() tea.Cmd { return m.write(func() error { return s.Launch(m.ctx, ticket, true) }) })
+		}
+		var e error
+		ticket, e = s.Review(m.ctx, j.ID, prompt)
+		return e
+	}, func() tea.Cmd {
+		run := func() tea.Cmd { return m.write(func() error { return s.Launch(m.ctx, ticket, true) }) }
+		if command.Dangerous(ticket.Prompt) || ticket.Plan.Risk() != "" {
+			m.confirm(i18n.T("Potentially dangerous action"), strings.Join(ticket.Lines(), "\n"), run)
 			return nil
-		})
+		}
+		return run()
 	})
 }

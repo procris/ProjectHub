@@ -132,7 +132,7 @@ func commands(ctx context.Context, a application.App, args []string, in io.Reade
 	ctx, cancel := signal.NotifyContext(ctx, os.Interrupt)
 	defer cancel()
 	reader := bufio.NewReader(in)
-	approve := func(ctx context.Context, r command.Review) bool {
+	approve := command.ConfirmRisks(func(ctx context.Context, r command.Review) bool {
 		for _, line := range r.Lines() {
 			fmt.Fprintln(stderr, Safe(line))
 		}
@@ -145,7 +145,7 @@ func commands(ctx context.Context, a application.App, args []string, in io.Reade
 		case ok := <-answer:
 			return ok
 		}
-	}
+	})
 	progress := func(p command.Progress) { fmt.Fprintln(stderr, p.Run, p.Repo, p.Step, Safe(p.Output)) }
 	if action == "resume" {
 		result = s.Resume(ctx, key, q.Message, approve, progress)

@@ -2,12 +2,12 @@ package tui
 
 import (
 	tea "charm.land/bubbletea/v2"
+	"errors"
 	"github.com/procris/ProjectHub/internal/actions"
 	"github.com/procris/ProjectHub/internal/command"
 	"github.com/procris/ProjectHub/internal/i18n"
 	"github.com/procris/ProjectHub/internal/terminal"
 	"slices"
-	"strings"
 )
 
 type promptDone struct {
@@ -15,9 +15,9 @@ type promptDone struct {
 	err     error
 }
 
-func (m *Model) interactivePreview(q command.Request, e command.Entry, parent *dialog, mode, pin string) {
+func (m *Model) interactivePreview(q command.Request, e command.Entry, parent *dialog, mode string) {
 	p := m.C.Find(q.Project)
-	x, err := m.app.Commands.InteractivePlan(q, mode, pin)
+	x, err := m.app.Commands.InteractivePlan(q, mode, "")
 	lines := []string{p.Title + " · " + p.ID + " · " + e.Key}
 	if e.Repo != "" {
 		lines = append(lines, e.Repo)
@@ -71,7 +71,7 @@ func (m *Model) interactivePreview(q command.Request, e command.Entry, parent *d
 			}
 			m.menu(i18n.T("Choose repository"), names, func(i int) tea.Cmd {
 				q.Repos = []string{repos[i].ID}
-				m.interactivePreview(q, e, parent, mode, "")
+				m.interactivePreview(q, e, parent, mode)
 				return nil
 			})
 			m.modal.prev = d
@@ -82,7 +82,7 @@ func (m *Model) interactivePreview(q command.Request, e command.Entry, parent *d
 		d.hint = i18n.T("R Repo · E Edit · M Mode · T Terminal")
 		d.actions["m"] = func() tea.Cmd {
 			m.menu("OpenCode", []string{i18n.T("Interactive session"), i18n.T("Run · noninteractive · Enter to close")}, func(i int) tea.Cmd {
-				m.interactivePreview(q, e, parent, []string{"interactive", "run"}[i], "")
+				m.interactivePreview(q, e, parent, []string{"interactive", "run"}[i])
 				return nil
 			})
 			m.modal.prev = d
@@ -96,7 +96,7 @@ func (m *Model) interactivePreview(q command.Request, e command.Entry, parent *d
 				if err := m.app.Commands.SetProfile(profiles[i]); err != nil {
 					return m.bad(err)
 				}
-				m.interactivePreview(q, e, parent, mode, "")
+				m.interactivePreview(q, e, parent, mode)
 				return nil
 			})
 			screen := m.modal
@@ -108,40 +108,42 @@ func (m *Model) interactivePreview(q command.Request, e command.Entry, parent *d
 			}
 			return nil
 		}
-		if err == nil && pin == "" {
-			d.hint = "L " + i18n.T("Check support") + " · " + d.hint
-			d.actions["l"] = func() tea.Cmd {
-				m.confirm(i18n.T("Trust this executable for a help check?"), x.Executable+"\n"+x.Pin+"\n"+mode, func() tea.Cmd {
-					m.interactivePreview(q, e, parent, mode, x.Pin)
-					return nil
-				})
-				return nil
-			}
-			return
-		}
 	}
 	if err != nil {
 		return
 	}
 	d.hint = i18n.T("L Run") + " · " + d.hint
-	d.actions["l"] = func() tea.Cmd {
-		m.confirm(i18n.T("Confirm command"), strings.Join(lines, "\n"), func() tea.Cmd {
-			service, ctx := m.app.Commands, m.ctx
-			if x.Action == "" {
-				m.modal = nil
-				m.notice = i18n.T("Launching separate terminal") + " · " + x.ID
-				return func() tea.Msg { _, err := service.ConfirmInteractive(ctx, x); return promptDone{d, err} }
-			}
-			return m.async(func() error { _, err := service.ConfirmInteractive(ctx, x); return err }, func() tea.Cmd {
-				m.modal = nil
-				m.deferred = nil
-				if x.Action == "create task" || x.Action == "create workspace-task" {
-					return tea.Batch(m.notify(i18n.T("Saved")+" · "+x.ID), m.scan())
+	run := func() tea.Cmd {
+		service, ctx := m.app.Commands, m.ctx
+		if x.Action == "" {
+			m.modal = nil
+			m.notice = i18n.T("Launching separate terminal")
+			return func() tea.Msg {
+				prepared, err := service.InteractivePlan(q, mode, x.Pin)
+				if err == nil && (prepared.Dir != x.Dir || prepared.Prompt != x.Prompt || prepared.Executable != x.Executable || x.Profile != "" && prepared.Profile != x.Profile) {
+					err = errors.New("COMMAND_DRIFT")
 				}
-				a, _ := actions.Lookup(x.Action)
-				return m.dispatchAction(a, x.Args, q.Project)
-			})
+				if err == nil {
+					_, err = service.ConfirmInteractive(ctx, prepared)
+				}
+				return promptDone{d, err}
+			}
+		}
+		return m.async(func() error { _, err := service.ConfirmInteractive(ctx, x); return err }, func() tea.Cmd {
+			m.modal = nil
+			m.deferred = nil
+			if x.Action == "create task" || x.Action == "create workspace-task" {
+				return tea.Batch(m.notify(i18n.T("Saved")+" · "+x.ID), m.scan())
+			}
+			a, _ := actions.Lookup(x.Action)
+			return m.dispatchAction(a, x.Args, q.Project)
 		})
-		return nil
+	}
+	d.actions["l"] = func() tea.Cmd {
+		if x.Action == "" && command.Dangerous(x.Prompt) {
+			m.confirm(i18n.T("Potentially dangerous action"), x.Dir+"\n"+x.Prompt, run)
+			return nil
+		}
+		return run()
 	}
 }

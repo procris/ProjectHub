@@ -12,7 +12,7 @@ Use `create task --project api --title "Review dependencies" --priority high` fo
 
 Open **6**, select `builtin/push-git`, press **K**, type `GP` or `^gp`, and save with **Ctrl+S**. Alternatively use **F2** to record two Ctrl letters. Clear the field to remove the binding. The builder's Shortcut choice opens this editor after saving. `command-shortcuts.md` stores uppercase pairs by qualified ID separately from command files and trust. Reassignment asks for confirmation. Conflicting manual edits disable that pair. **F1** shows stale assignments and conflicts.
 
-Open **Ctrl+P** or **:**. Press **Ctrl+G** to see all `^G_` matches regardless of earlier search text. Hold Ctrl and press P or release and press Ctrl+P again. Arrows and Enter work too. Both paths open one preview. The normal trust, commit and push approvals still apply. Esc or Backspace restores the previous search and row; Esc again closes. Ordinary text resumes search. Ctrl+C is reserved. Some terminals alias Ctrl+H/I/J/M or intercept combinations. Check with F2 and keep text search available.
+Open **Ctrl+P** or **:**. Press **Ctrl+G** to see all `^G_` matches regardless of earlier search text. Hold Ctrl and press P or release and press Ctrl+P again. Arrows and Enter work too. Both paths open one preview. Press **L** to run. Esc or Backspace restores the previous search and row; Esc again closes. Ordinary text resumes search. Ctrl+C is reserved. Some terminals alias Ctrl+H/I/J/M or intercept combinations. Check with F2 and keep text search available.
 
 ## Interactive commands
 
@@ -38,7 +38,7 @@ arguments:
 Creates one project task for the highlighted project.
 ```
 
-Select a project, preview the fully rendered fields and press **L** to review and confirm. The Markdown body describes the command; `arguments.body` becomes the task text. A confirmed task uses its operation ID. After an interrupted acknowledgement, inspect **6 → H** and use **R** on an uncertain internal run to reconcile a published task. Starting a new invocation deliberately creates a different ID.
+Select a project, review the rendered fields and press **L** to run. The Markdown body describes the command; `arguments.body` becomes the task text. A created task uses its operation ID. After an interrupted acknowledgement, inspect **6 → H** and use **R** on an uncertain internal run to reconcile a published task. Starting a new invocation deliberately creates a different ID.
 
 Saved actions support `create task`, `create workspace-task`, `open project`, `open tasks`, `open board`, `open history`, `search projects` and `resume project`. Other actions remain available through their normal workflows. Prompt and Internal require interactive review. They cannot run as release methods, batch children or unattended CLI process plans.
 
@@ -61,7 +61,7 @@ Focus on `${repo.id}` and suggest three missing tests.
 
 * **R** selects one repository. Review its resolved directory. A prompt also supports `cwd: custom` with `cwd_path`, or `cwd: workspace` in a workspace definition. **E** opens the definition editor. Review multiline text, including trailing newlines.
 * **T** selects a machine-local profile. Press **T** again in that menu for a harmless helper test. Linux requires a graphical desktop with `ptyxis`, `kgx` or `gnome-terminal`. macOS uses `/usr/bin/open` and Terminal with a fixed helper document. Windows uses a new native console. Automatic detection never falls back to running in ProjectHub's own terminal.
-* **M** selects interactive startup or explicit noninteractive [OpenCode Run](https://opencode.ai/docs/cli/). Press **L** to check the displayed executable and approve a help probe. Interactive requires advertised `--prompt` support; Run checks `opencode run --help`. No prompt is sent during the probe. Review the returned preview and press **L** to confirm launch. Run waits for Enter before closing. ProjectHub remains usable.
+* **M** selects interactive startup or explicit noninteractive [OpenCode Run](https://opencode.ai/docs/cli/). Press **L** to check the displayed executable and launch. Interactive requires advertised `--prompt` support; Run checks `opencode run --help`. No prompt is sent during the probe. Run waits for Enter before closing. ProjectHub remains usable.
 * The helper authenticates a short-lived request over local loopback, rechecks identities and holds the writer lease until OpenCode exits. A launcher exit alone cannot establish success. Inspect **6 → H** for the outcome. An uncertain launch is never automatically repeated. Check the other window, working tree and running processes before any new invocation.
 * Never include secrets. OpenCode may send text to a provider. The argument can be visible to local process inspection. The command Markdown contains the template. The run journal stores a digest instead of rendered prompt text. A prompt must be nonblank UTF-8, at most 12,000 bytes, without NUL.
 
@@ -71,7 +71,7 @@ Use **F2 Insert placeholder** or **Ctrl+Space** in a supported field or editor. 
 
 ## Define a command
 
-Use **N** to create, **E** to edit, **O** to open the file, **D** to disable or enable the selected command, **R** to reload, **H** for runs and **X** to revoke session trust. Enabling validates the definition without running it. If validation fails, use **E** to correct the definition and try again. Keep the form ID, scope and front matter consistent. Built-ins are read-only. You can also use an external editor.
+Use **N** to create, **E** to edit, **O** to open the file, **D** to disable or enable the selected command, **R** to reload and **H** for runs. Enabling validates the definition without running it. If validation fails, use **E** to correct the definition and try again. Keep the form ID, scope and front matter consistent. Built-ins are read-only. You can also use an external editor.
 
 Press **Del** on a custom command and check the path before confirming permanent deletion. This removes the definition and all run journals and errors for its qualified ID across projects. Shortcut assignments remain. An unfinished run blocks deletion.
 
@@ -81,7 +81,7 @@ Save errors wrap in the form and Markdown editor. Press **F3** to scroll through
 
 ### Builder and Bash example
 
-Choose a process or workflow preset. Scope defines where the command is stored. Choose the working directory separately. Use arrows on choices, Tab between fields, Enter to edit argument rows, Ctrl+↑/↓ to reorder and D to remove. Ctrl+D shows the working directory and Ctrl+F selects a script. Ctrl+E opens the scrolling Markdown source. Ctrl+S there validates and applies to the draft; Ctrl+S in the builder saves the definition. Esc lets you discard changes. Review the executable, script fingerprints and resolved arguments before granting trust.
+Choose a process or workflow preset. Scope defines where the command is stored. Choose the working directory separately. Use arrows on choices, Tab between fields, Enter to edit argument rows, Ctrl+↑/↓ to reorder and D to remove. Ctrl+D shows the working directory and Ctrl+F selects a script. Ctrl+E opens the scrolling Markdown source. Ctrl+S there validates and applies to the draft; Ctrl+S in the builder saves the definition. Esc lets you discard changes. Review the executable, script fingerprints and resolved arguments before running.
 
 ```yaml
 ---
@@ -135,7 +135,7 @@ Use `cwd: workspace` only with `scope: workspace`. Timeouts are 1–86400 second
 
 Arguments support `${project.id}`, `${project.title}`, `${repo.id}`, `${repo.path}`, `${task.id}`, `${version.current}` and `${version.next}` when available. They are passed as argv, with one substitution pass. Use a native program on a trusted PATH or an absolute path. Use an explicit interpreter with a literal script path under the working directory as its first argument. Avoid shell fragments, command strings and Windows batch files. Only PATH, required Windows environment entries and explicitly allowed variables go to custom programs. Never put secrets in definitions, paths, command names, arguments, messages or output.
 
-Approval applies to the displayed program, script, working root, machine and inputs for this session. Changes require new review. A run still needs confirmation. Programs, Git hooks, signing tools and credential helpers have your permissions and can write files or contact the network. Only approve code you trust. Local-only means ProjectHub performs no remote Git operation. Keep Git identity, signing and authentication configured in Git; use a credential helper or agent that works without a terminal prompt.
+Review the preview before pressing **L**. A run proceeds without separate trust and stage prompts. ProjectHub requests a single confirmation for detected risks such as `rm`, `purge`, SQL `DROP`, `git push --force`, deleting refs, overwriting transferred files and retrying an uncertain process. Detection uses resolved arguments, planned changes, explicit interpreter scripts and agent prompt text. Scripts larger than 1 MiB require confirmation. Detection can miss indirect effects or flag harmless text. Programs, scripts, Git hooks, signing tools and credential helpers run with your permissions. Only run code you trust. Keep Git identity, signing and authentication configured in Git; use a credential helper or agent that works without a terminal prompt.
 
 ## Workflow and version policy
 
@@ -199,7 +199,7 @@ phub command resume RUN_ID
 
 Optional inputs: `--task TASK_ID`, `--no-bump REPO_ID`, `--branch REPO_ID=refs/heads/local:origin:refs/heads/target`. Use `--message` on resume if an outstanding commit still requires the original message. Exit codes: 0 complete or no work, 1 blocked or incomplete, 2 invalid request or unreadable plan, 130 interrupted.
 
-Review the local plan, version edits, validators and message. ProjectHub validates participants before the first commit and asks you to review the resulting staged diff. An interruption can leave staged files or version edits. ProjectHub performs no automatic rollback. Decline verification to finish locally. Otherwise inspect the live remote tips, outgoing range, exact destination refs and approved SHAs before allowing sequential pushes. A clean repository with outgoing commits can participate without another commit. Missing or divergent targets require investigation. Pushing never records a deployment.
+Review the local plan, version edits, validators, message and destination refs before running. ProjectHub validates participants before the first commit, checks the remote tips and proceeds with sequential pushes. An interruption can leave staged files or version edits. ProjectHub performs no automatic rollback. A clean repository with outgoing commits can participate without another commit. Missing or divergent targets require investigation. Pushing never records a deployment.
 
 ## Recovery
 
@@ -209,4 +209,4 @@ Open **!** or **7 → Commands**, inspect the run, then use **R** to resume. Eac
 * `COMMAND_UNCERTAIN`: inspect external effects. Verify bumps by hash, commits by parent/tree/message, and delivery by a permitted live ref check. An unknown custom process needs explicit retry approval.
 * `COMMAND_DRIFT`: inspect changed inputs, files, index, configuration, scripts and destination. Rebuild the preview if the approved evidence no longer matches. Review existing edits and commits first.
 
-Commands and OpenCode share per-user working-root leases under the OS user cache directory in `projecthub/leases`. A crash can leave `*.lock` files. Stop all ProjectHub instances and verify that no child, Git process or external writer remains before removing a confirmed stale lease. The first field is the owner's PID; age alone proves nothing. Workspace `.phub-lock` and `.phub-pending` are separate; follow the README for Markdown recovery.
+Commands and OpenCode share per-user working-root leases under the OS user cache directory in `projecthub/leases`. `ROOT_BUSY` reports overlapping paths and owner PIDs, or the underlying filesystem error. A crash or `CHILD_UNCERTAIN` can leave `*.lock` files. When all conflicting owners have exited, verify that no child, Git process or external writer remains. Press **C** in the TUI and confirm to clear only the matching locks. ProjectHub rechecks ownership and file identity before removal. Retry the original action manually. Workspace `.phub-lock` and `.phub-pending` are separate; follow the README for Markdown recovery.

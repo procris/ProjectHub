@@ -106,7 +106,7 @@ func TestAgentReturn(t *testing.T) {
 				if e != nil {
 					t.Fatal(e)
 				}
-				try := press(m, "l", "tab", "enter")
+				try := press(m, "l")
 				m.Update(try())
 				other.Release()
 				if len(m.app.Load().Find(p.ID).Runs) != 0 {
@@ -116,7 +116,7 @@ func TestAgentReturn(t *testing.T) {
 					press(m, "esc")
 				}
 			}
-			cmd := press(m, "l", "tab", "enter")
+			cmd := press(m, "l")
 			step := func() {
 				t.Helper()
 				if cmd == nil {

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	. "github.com/procris/ProjectHub/internal/domain"
 	"github.com/procris/ProjectHub/internal/i18n"
+	"github.com/procris/ProjectHub/internal/lease"
 	"github.com/procris/ProjectHub/internal/storage/markdown"
 	"go.yaml.in/yaml/v3"
 	"io/fs"
@@ -27,16 +28,17 @@ type EventRecord struct {
 	Head, Tree, Parent, Remote string
 }
 type Result struct {
-	Detail  string        `json:"detail,omitempty"`
-	Schema  int           `json:"schema"`
-	ID      string        `json:"run_id"`
-	Project string        `json:"project_id"`
-	Command string        `json:"command_id"`
-	State   string        `json:"state"`
-	Code    string        `json:"code"`
-	Plan    Plan          `json:"plan"`
-	Events  []EventRecord `json:"events"`
-	At      time.Time     `json:"at"`
+	Conflict *lease.Conflict `json:"-"`
+	Detail   string          `json:"detail,omitempty"`
+	Schema   int             `json:"schema"`
+	ID       string          `json:"run_id"`
+	Project  string          `json:"project_id"`
+	Command  string          `json:"command_id"`
+	State    string          `json:"state"`
+	Code     string          `json:"code"`
+	Plan     Plan            `json:"plan"`
+	Events   []EventRecord   `json:"events"`
+	At       time.Time       `json:"at"`
 }
 
 func (r Result) NeedsMessage() bool {

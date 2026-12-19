@@ -283,7 +283,10 @@ func (x *execution) run() Result {
 	}
 	l, err := lease.Acquire(roots...)
 	if err != nil {
-		return block("ROOT_BUSY")
+		r := block("ROOT_BUSY")
+		r.Detail = err.Error()
+		errors.As(err, &r.Conflict)
+		return r
 	}
 	defer func() {
 		if !x.orphan {

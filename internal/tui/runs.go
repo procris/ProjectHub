@@ -5,6 +5,7 @@ import (
 	"context"
 	"github.com/atotto/clipboard"
 	"github.com/procris/ProjectHub/internal/application"
+	"github.com/procris/ProjectHub/internal/command"
 	. "github.com/procris/ProjectHub/internal/domain"
 	"github.com/procris/ProjectHub/internal/i18n"
 	"github.com/procris/ProjectHub/internal/lease"
@@ -39,22 +40,14 @@ func (m *Model) reviewLaunch(p *Project) tea.Cmd {
 	if strings.TrimSpace(d.Text) == "" {
 		return m.notify(i18n.T("Invalid directory or prompt"))
 	}
-	lines := []string{i18n.T("OpenCode can modify files and send context to its provider."), modeName(d.Mode), r.Dir + " · " + r.Branch}
-	if d.Mode == "interactive" {
-		lines = append(lines, i18n.T("Copy first with C. Paste the prompt in OpenCode after launch."))
+	if d.Mode != "interactive" && command.Dangerous(d.Text) {
+		m.confirm(i18n.T("Potentially dangerous action"), r.Dir+"\n"+d.Text, func() tea.Cmd { return m.launch(p, *r) })
+		return nil
 	}
-	for _, doc := range p.Docs() {
-		if path := d.Selected[doc.ID]; path != "" {
-			_, warning := application.Reference(doc, m.C.Machine.Roots, r.Dir)
-			lines = append(lines, path+" "+warning)
-		}
-	}
-	lines = append(lines, i18n.T("Prompt"), d.Text)
-	m.confirm(i18n.T("Launch OpenCode?"), strings.Join(lines, "\n"), func() tea.Cmd { return m.launch(p, *r) })
-	m.modal.hint = i18n.T("↑↓ Scroll to review the full prompt")
-	return nil
+	return m.launch(p, *r)
 }
 func (m *Model) launch(p *Project, r Repo) tea.Cmd {
+	m.details(i18n.T("Agent run"), r.Dir, i18n.T("Working…"))
 	agent := m.agent
 	if agent == nil {
 		agent = application.OpenCode{}

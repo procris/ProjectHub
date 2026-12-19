@@ -331,7 +331,7 @@ func (a App) BatchStep(ctx context.Context, old BatchView, message string, agent
 		}
 		l, e := lease.Acquire(repo.Dir)
 		if e != nil {
-			return end("uncertain", "BUSY")
+			return errors.Join(end("uncertain", "BUSY"), e)
 		}
 		defer l.Release()
 		fresh, e := a.planItem(ctx, b, t, p, message)
@@ -371,6 +371,9 @@ func (a App) BatchStep(ctx context.Context, old BatchView, message string, agent
 	case "uncertain", "cancelled":
 		return end("uncertain", result.Code)
 	default:
+		if result.Conflict != nil && !resume && result.ID == "" {
+			return errors.Join(end("failed", "before_start:"+result.Code), result.Conflict)
+		}
 		if result.ID == "" && !resume && result.State == "blocked" && result.Code != "JOURNAL_FAILED" {
 			return end("failed", "before_start:"+result.Code)
 		}

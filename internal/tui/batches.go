@@ -302,9 +302,12 @@ func (m *Model) batchDetail(id string) {
 					return m.bad(e)
 				}
 				text += "\n" + p.Repo(it.Repo).Dir + "\nopencode run\n" + i18n.T("OpenCode can modify files and send context to its provider.") + "\n" + draft.Text
+				if command.Dangerous(draft.Text) {
+					m.confirm(i18n.T("Potentially dangerous action"), text, func() tea.Cmd { return m.startJob(command.Plan{}, "", msg, &v) })
+					return nil
+				}
 			}
-			m.confirm(i18n.T("Run next project"), text, func() tea.Cmd { return m.startJob(command.Plan{}, "", msg, &v) })
-			return nil
+			return m.startJob(command.Plan{}, "", msg, &v)
 		}
 		if v.Batch.MessageHash != Seal("") {
 			m.form(i18n.T("Commit message"), []string{i18n.T("Commit message")}, []string{""}, func(s []string) tea.Cmd { return start(s[0]) })
