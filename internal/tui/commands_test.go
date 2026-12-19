@@ -156,6 +156,26 @@ func TestMixedCommandHistory(t *testing.T) {
 	if len(seen) != 4 {
 		t.Fatal(p.Reasons)
 	}
+	// Simulate a command deleted by an older version, leaving both failed runs.
+	if err := os.Remove(filepath.Join(m.app.Home, "commands", "fail.md")); err != nil {
+		t.Fatal(err)
+	}
+	m.showCommand(p.Commands[0].ID)
+	if !strings.Contains(view(m), "Del Clear history") {
+		t.Fatal(view(m))
+	}
+	m.Update(tea.KeyPressMsg{Code: tea.KeyDelete})
+	press(m, "tab")
+	m.Update(m.dialogKey("enter", nil)())
+	p = m.app.Scan(t.Context(), "").Find(p.ID)
+	if len(p.Commands) != 0 || len(feed(p, historyCommands)) != 0 || len(feed(p, historyReleases)) != 1 || len(feed(p, historyAgents)) != 1 {
+		t.Fatal(feed(p, historyAll))
+	}
+	for _, reason := range p.Reasons {
+		if reason.Facts["run_id"] != nil {
+			t.Fatal(reason)
+		}
+	}
 }
 
 func TestPalettePendingAndSelection(t *testing.T) {

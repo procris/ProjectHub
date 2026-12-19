@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	. "github.com/procris/ProjectHub/internal/domain"
+	"github.com/procris/ProjectHub/internal/i18n"
 	"github.com/procris/ProjectHub/internal/storage/markdown"
 	"go.yaml.in/yaml/v3"
 	"io/fs"
@@ -111,7 +112,7 @@ func (s *Service) start(p Plan, reserved ...string) (Result, error) {
 	if len(reserved) > 0 && reserved[0] != "" {
 		r.ID = reserved[0]
 	}
-	err := s.Store.WriteCommandFile("runs/"+r.ID+"/run.md", "", record("command_run", r.ID, r))
+	err := s.Store.StartCommandRun(r.ID, record("command_run", r.ID, r), definitionPath(p.Command))
 	return r, err
 }
 func (r *Result) apply(e EventRecord) {
@@ -149,16 +150,20 @@ func (s *Service) append(r *Result, e EventRecord) error {
 	return nil
 }
 func (s *Service) Show(id string) (Result, error) {
+	root, err := os.OpenRoot(s.Store.Home)
+	if err != nil {
+		return Result{}, err
+	}
+	defer root.Close()
+	return show(root, id)
+}
+
+func show(root *os.Root, id string) (Result, error) {
 	var r Result
 	bad := errors.New("INVALID_JOURNAL")
 	if !ID(id) {
 		return r, bad
 	}
-	root, err := os.OpenRoot(s.Store.Home)
-	if err != nil {
-		return r, err
-	}
-	defer root.Close()
 	base := "runs/" + id + "/"
 	if readRecord(root, base+"run.md", "command_run", id, &r) != nil || r.Schema != 1 || r.Plan.Schema != 1 || r.ID != id || !ID(r.Project) || r.Project != r.Plan.Project || r.Project != r.Plan.Request.Project || r.Command != r.Plan.Command || r.Plan.Fingerprint != r.Plan.seal() || len(r.Events) != 0 || len(r.Plan.Participants) == 0 || len(r.Plan.Blockers) > 0 {
 		return Result{}, bad
@@ -192,6 +197,58 @@ func (s *Service) Show(id string) (Result, error) {
 	}
 	return r, nil
 }
+func (s *Service) deleteWithHistory(key, path, before string) error {
+	return s.Store.DeleteCommandFile(path, before, func(root *os.Root) ([]string, error) {
+		info, err := root.Lstat("runs")
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, nil
+		}
+		if err != nil || !info.IsDir() {
+			return nil, errors.New("INVALID_JOURNAL")
+		}
+		runs, err := fs.ReadDir(root.FS(), "runs")
+		if err != nil {
+			return nil, err
+		}
+		var ids []string
+		for _, dir := range runs {
+			id := dir.Name()
+			if !dir.IsDir() || !ID(id) {
+				continue
+			}
+			base := "runs/" + id
+			var header struct {
+				Command string `json:"command_id"`
+			}
+			if readRecord(root, base+"/run.md", "command_run", id, &header) != nil || header.Command != key {
+				continue
+			}
+			r, err := show(root, id)
+			if err != nil || r.Command != key {
+				return nil, errors.New("INVALID_JOURNAL")
+			}
+			if len(r.Events) == 0 || r.Events[len(r.Events)-1].Step != "finish" {
+				return nil, fmt.Errorf(i18n.T("Command run is unfinished: %s"), id)
+			}
+			// Only remove directories containing exactly the validated journal.
+			files, err := fs.ReadDir(root.FS(), base)
+			if err != nil || len(files) != 2 || files[0].Name() != "events" || !files[0].IsDir() || files[1].Name() != "run.md" || !files[1].Type().IsRegular() {
+				return nil, errors.New("INVALID_JOURNAL")
+			}
+			events, err := fs.ReadDir(root.FS(), base+"/events")
+			if err != nil || len(events) != len(r.Events) {
+				return nil, errors.New("INVALID_JOURNAL")
+			}
+			for _, event := range events {
+				if !event.Type().IsRegular() {
+					return nil, errors.New("INVALID_JOURNAL")
+				}
+			}
+			ids = append(ids, id)
+		}
+		return ids, nil
+	})
+}
 func (s *Service) History(project string) []CommandSummary {
 	out := []CommandSummary{}
 	root, err := os.OpenRoot(s.Store.Home)
@@ -202,7 +259,7 @@ func (s *Service) History(project string) []CommandSummary {
 	files, _ := fs.ReadDir(root.FS(), "runs")
 	for _, f := range files {
 		if f.IsDir() {
-			if r, e := s.Show(f.Name()); e == nil && (project == "" || r.Project == project) {
+			if r, e := show(root, f.Name()); e == nil && (project == "" || r.Project == project) {
 				out = append(out, r.Summary())
 			}
 		}

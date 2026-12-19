@@ -364,10 +364,62 @@ func TestDefinitions(t *testing.T) {
 	if s.Delete(entry) == nil || s.Delete(s.List(p)[0]) == nil {
 		t.Fatal("deleted stale or built-in command")
 	}
-	if err := s.Store.DeleteCommandFile("runs/test/run.md", entry.Hash); err == nil {
+	if err := s.Store.DeleteCommandFile("runs/test/run.md", entry.Hash, func(*os.Root) ([]string, error) { return nil, nil }); err == nil {
 		t.Fatal("accepted run path")
 	}
 }
+func TestDeleteCommandHistory(t *testing.T) {
+	s, _ := setup(t, 0)
+	text := definition("check", "workspace", "git", "[]")
+	if err := s.Save("p", "", "check", "workspace", text, ""); err != nil {
+		t.Fatal(err)
+	}
+	e := s.List(s.Store.Load().Find("p"))[1]
+	start := func(project, key string) Result {
+		p := Plan{Schema: 1, Project: project, Request: Request{Project: project, Name: key}, Command: key, Title: "Build", Steps: []string{"process"}, Participants: []Participant{{ID: "workspace"}}}
+		p.Fingerprint = p.seal()
+		r, err := s.start(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	finish := func(r Result, state, code string) {
+		if err := s.append(&r, EventRecord{Step: "finish", State: state, Code: code}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	first := start("p", e.Key)
+	if err := s.append(&first, EventRecord{Step: "error", State: "failed", Code: "CHILD_UNCERTAIN"}); err != nil {
+		t.Fatal(err)
+	}
+	finish(first, "uncertain", "COMMAND_UNCERTAIN")
+	if err := s.Save("p", "", "check", "project", strings.Replace(definition("check", "repo", "git", "[]"), "scope: workspace", "scope: project", 1), ""); err != nil {
+		t.Fatal(err)
+	}
+	other := start("p", "project/p/check")
+	finish(other, "failed", "COMMAND_PARTIAL")
+	second := start("second", e.Key)
+	if s.Delete(e) == nil || len(s.History("")) != 3 || s.MissingDefinition(e.Key) {
+		t.Fatal("deleted unfinished history")
+	}
+	finish(second, "succeeded", "")
+	if err := s.Delete(e); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.start(first.Plan); err == nil {
+		t.Fatal("started deleted command")
+	}
+	for _, id := range []string{first.ID, second.ID} {
+		if _, err := os.Stat(filepath.Join(s.Store.Home, "runs", id)); !os.IsNotExist(err) {
+			t.Fatal(id, err)
+		}
+	}
+	if got := s.History(""); len(got) != 1 || got[0].ID != other.ID || !s.MissingDefinition(e.Key) {
+		t.Fatal(got)
+	}
+}
+
 func TestVersionEdits(t *testing.T) {
 	dir := t.TempDir()
 	for _, tc := range []struct {

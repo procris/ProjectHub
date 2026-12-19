@@ -155,7 +155,7 @@ func (m *Model) commandKey(p *Project, k string) tea.Cmd {
 }
 
 func (m *Model) confirmDeleteCommand(e command.Entry) {
-	m.confirm(i18n.T("Delete command?"), e.Key+"\n"+e.Path+"\n"+i18n.T("The Markdown file will be permanently deleted."), func() tea.Cmd {
+	m.confirm(i18n.T("Delete command?"), e.Key+"\n"+e.Path+"\n"+i18n.T("The file, run history and errors for this command will be permanently deleted from all projects."), func() tea.Cmd {
 		return m.write(func() error { return m.app.Commands.Delete(e) })
 	})
 }
@@ -272,7 +272,15 @@ func (m *Model) showCommand(id string) {
 				return nil
 			}}
 		}
-		if r.Plan.Has("internal") || r.Plan.Has("prompt") {
+		if m.app.Commands.MissingDefinition(r.Command) {
+			m.modal.hint = i18n.T("Del Clear history of deleted command")
+			m.modal.actions = map[string]func() tea.Cmd{"delete": func() tea.Cmd {
+				m.confirm(i18n.T("Clear command history?"), r.Command+"\n"+i18n.T("All runs and errors for this deleted command will be removed from all projects. This does not stop running processes."), func() tea.Cmd {
+					return m.write(func() error { return m.app.Commands.DeleteOrphanHistory(r.Command) })
+				})
+				return nil
+			}}
+		} else if r.Plan.Has("internal") || r.Plan.Has("prompt") {
 			if r.State == "uncertain" {
 				m.modal.hint = i18n.T("Review outcome before starting another run")
 				if r.Plan.Has("internal") {

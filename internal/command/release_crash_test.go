@@ -31,6 +31,9 @@ func TestAttemptJournalCrash(t *testing.T) {
 		return
 	}
 	s, _ := setup(t, 0)
+	if err := s.Save("p", "", "check", "workspace", definition("check", "workspace", "git", "[]"), ""); err != nil {
+		t.Fatal(err)
+	}
 	child := exec.Command(os.Args[0], "-test.run=^TestAttemptJournalCrash$")
 	child.Env = append(os.Environ(), "PHUB_CRASH_FIXTURE=child", "PHUB_FIXTURE_HOME="+s.Store.Home)
 	if e := child.Run(); e == nil || child.ProcessState == nil || child.ProcessState.ExitCode() != -1 {

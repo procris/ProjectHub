@@ -73,7 +73,11 @@ Use **F2 Insert placeholder** or **Ctrl+Space** in a supported field or editor. 
 
 Use **N** to create, **E** to edit, **O** to open the file, **D** to disable or enable the selected command, **R** to reload, **H** for runs and **X** to revoke session trust. Enabling validates the definition without running it. If validation fails, use **E** to correct the definition and try again. Keep the form ID, scope and front matter consistent. Built-ins are read-only. You can also use an external editor.
 
-Press **Del** on a custom command and check the path before confirming permanent deletion. This removes its Markdown file only. Run history and shortcut assignments remain. Save errors wrap in the form and Markdown editor. Press **F3** to scroll through a long error and **Esc** to return to the draft.
+Press **Del** on a custom command and check the path before confirming permanent deletion. This removes the definition and all run journals and errors for its qualified ID across projects. Shortcut assignments remain. An unfinished run blocks deletion.
+
+For a previously deleted command, open a run from **! Attention** or **6 → H**, press **Del** and confirm cleanup. This removes its history across projects. Cleanup does not stop child processes, release locks or undo command effects. If you see `CHILD_UNCERTAIN`, verify the child has stopped before retrying any operation.
+
+Save errors wrap in the form and Markdown editor. Press **F3** to scroll through a long error and **Esc** to return to the draft.
 
 ### Builder and Bash example
 

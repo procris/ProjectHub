@@ -414,7 +414,11 @@ func (v *canvas) drawDialog() {
 	if d.hint != "" {
 		for _, label := range strings.Split(d.hint, " · ") {
 			hot, _, ok := strings.Cut(label, " ")
-			if k := strings.ToLower(hot); ok && d.actions[k] != nil {
+			k := strings.ToLower(hot)
+			if k == "del" {
+				k = "delete"
+			}
+			if ok && d.actions[k] != nil {
 				v.action(y+len(lines)-len(footer)+1, label, k)
 			}
 		}

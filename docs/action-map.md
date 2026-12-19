@@ -236,7 +236,7 @@ choices.go:pick backspace enter
 choices.go:choiceKey ctrl+s enter left left right space space
 commands.go:commandKey d delete e enter f1 h k n o r x
 commands.go:preview e f l m r
-commands.go:showCommand a r r
+commands.go:showCommand a delete r r
 decisions.go:showDecision p s t
 delivery.go:deliveryKey a c c e enter h j n p r u
 details.go:object d e o

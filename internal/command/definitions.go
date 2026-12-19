@@ -305,11 +305,44 @@ func (s *Service) Save(project, repo, id, scope, text, hash string) error {
 	}
 	return s.Store.WriteCommandFile(path, hash, text)
 }
+func definitionPath(key string) string {
+	parts := strings.Split(key, "/")
+	var project, repo string
+	switch {
+	case len(parts) == 2 && parts[0] == "workspace":
+		project = "workspace"
+	case len(parts) == 3 && parts[0] == "project":
+		project = parts[1]
+	case len(parts) == 4 && parts[0] == "repo":
+		project, repo = parts[1], parts[2]
+	default:
+		return ""
+	}
+	_, path, _ := identity(project, repo, parts[len(parts)-1], parts[0])
+	return path
+}
+
 func (s *Service) Delete(e Entry) error {
-	if e.Key == "" || e.Key == Builtin || e.Path == "" || e.Hash == "" {
+	if e.Path == "" || e.Path != definitionPath(e.Key) || e.Hash == "" {
 		return errors.New("READ_ONLY")
 	}
-	return s.Store.DeleteCommandFile(e.Path, e.Hash)
+	return s.deleteWithHistory(e.Key, e.Path, e.Hash)
+}
+
+func (s *Service) MissingDefinition(key string) bool {
+	path := definitionPath(key)
+	if path == "" {
+		return false
+	}
+	_, err := os.Lstat(filepath.Join(s.Store.Home, path))
+	return errors.Is(err, fs.ErrNotExist)
+}
+
+func (s *Service) DeleteOrphanHistory(key string) error {
+	if !s.MissingDefinition(key) {
+		return errors.New("READ_ONLY")
+	}
+	return s.deleteWithHistory(key, definitionPath(key), "")
 }
 func (s *Service) Disable(e Entry) error {
 	return s.setDisabled(e, true)
