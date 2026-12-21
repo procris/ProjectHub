@@ -63,6 +63,9 @@ func (v *canvas) deliveryTabs() {
 	for i, name := range []string{i18n.T("U Status"), i18n.T("P Plans"), i18n.T("J Jobs"), i18n.T("E Target"), i18n.T("N New plan")} {
 		text := fit(name, min(15, width(name)))
 		v.put(6, x, text)
+		if i < 3 && v.releaseView == []string{"", "plans", "jobs"}[i] {
+			v.focus(6, x, width(text))
+		}
 		v.click(x, 6, width(text), 1, []string{"u", "p", "j", "e", "n"}[i], 0, 0)
 		x += width(text) + 1
 	}
@@ -102,13 +105,17 @@ func (v *canvas) drawDeliveries(rows []deliveryRow) {
 	}
 	v.frame(0, 10+n, v.w, i18n.T("Details"), lines, border)
 }
-func (m *Model) filterTargets(p *Project) {
-	targets := []string{i18n.T("All")}
+func releaseTargets(p *Project) []string {
+	var targets []string
 	for _, r := range tracked(p) {
 		if !slices.Contains(targets, r.Release.Target) {
 			targets = append(targets, r.Release.Target)
 		}
 	}
+	return targets
+}
+func (m *Model) filterTargets(p *Project) {
+	targets := append([]string{i18n.T("All")}, releaseTargets(p)...)
 	m.menu(i18n.T("Target"), targets, func(i int) tea.Cmd {
 		m.environment = ""
 		if i > 0 {
@@ -192,18 +199,29 @@ func (m *Model) deliveryKey(p *Project, k string) (bool, tea.Cmd) {
 	return true, nil
 }
 func (m *Model) newPlan(p *Project) {
-	target := m.environment
-	if target == "" {
-		target = "production"
+	targets := releaseTargets(p)
+	if len(targets) == 0 {
+		m.details(i18n.T("N New plan"), i18n.T("Enable release tracking first"))
+		return
 	}
-	var keys []string
-	for _, r := range tracked(p) {
-		if r.Release.Target == target && r.Pending() {
-			keys = append(keys, r.Stream(p.ID).Key())
+	target := m.environment
+	if !slices.Contains(targets, target) {
+		target = "production"
+		if !slices.Contains(targets, target) {
+			target = targets[0]
 		}
 	}
-	m.form(i18n.T("N New plan"), []string{i18n.T("Target"), "repo/component, …", i18n.T("Method")}, []string{target, strings.Join(keys, ","), "manual"}, func(s []string) tea.Cmd {
-		q := application.Selection{Project: p.ID, Target: s[0], Items: strings.Split(s[1], ","), Method: s[2]}
+	items := func(target string) string {
+		var keys []string
+		for _, r := range tracked(p) {
+			if r.Release.Target == target && r.Pending() {
+				keys = append(keys, r.Stream(p.ID).Key())
+			}
+		}
+		return strings.Join(keys, ",")
+	}
+	m.form(i18n.T("N New plan"), []string{i18n.T("Target"), "repo/component, …", i18n.T("Method")}, []string{target, items(target), "manual"}, func(s []string) tea.Cmd {
+		q := application.Selection{Project: p.ID, Target: s[0], Items: csv(s[1]), Method: s[2]}
 		var plan Campaign
 		return m.async(func() error { var e error; plan, e = m.app.Delivery.Preview(m.ctx, q); return e }, func() tea.Cmd {
 			if len(plan.Blockers) > 0 {
@@ -220,6 +238,17 @@ func (m *Model) newPlan(p *Project) {
 			return nil
 		})
 	})
+	d := m.modal
+	for _, name := range targets {
+		d.fields[0].options = append(d.fields[0].options, choice{id: name, caption: name})
+	}
+	d.changed = func(i int) tea.Cmd {
+		if i == 0 && target != d.fields[0].input.Value() {
+			target = d.fields[0].input.Value()
+			d.fields[1].input.SetValue(items(target))
+		}
+		return nil
+	}
 	methods := []string{"manual", "opencode"}
 	if m.app.Commands != nil {
 		for _, e := range m.app.Commands.List(p) {

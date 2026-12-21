@@ -79,6 +79,9 @@ func (v *canvas) relationships(p *Project) {
 	for i, title := range []string{i18n.T("Uses"), i18n.T("Used by")} {
 		x := i * 20
 		v.put(6, x, mark(v.incoming == (i == 1))+fit(title, 17))
+		if v.incoming == (i == 1) {
+			v.focus(6, x, 19)
+		}
 		v.click(x, 6, 19, 1, []string{"u", "b"}[i], -1, -1)
 	}
 	v.put(6, 41, v.linkFilter)
@@ -106,7 +109,7 @@ func (v *canvas) relationships(p *Project) {
 		y := 9 + i - start
 		v.put(y, 0, mark(i == idx)+fit(Safe(other), w/3)+fit(r.Label(v.incoming), w/3)+fit(i18n.T(r.State), w/3-2))
 		if i == idx {
-			v.paint(y, 0, w, text, selection, false)
+			v.focus(y, 0, w)
 		}
 		v.click(0, y, w, 1, "select", i, -1)
 	}

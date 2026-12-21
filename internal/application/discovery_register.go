@@ -123,11 +123,10 @@ func (a App) Register(ctx context.Context, plan Discovery, choices []Registratio
 						p.Tags = r.Tags
 					}
 				}
-				if v.Kind == "unversioned" {
-					p.Resources = append(p.Resources, domain.Resource{ID: r.Repo, Title: v.Title, Type: "directory", Path: r.Path})
-				} else {
-					p.Repos = append(p.Repos, domain.Repo{ID: r.Repo, Title: v.Title, Path: r.Path, Ref: v.Ref})
-				}
+				p.Repos = append(p.Repos, domain.Repo{
+					ID: r.Repo, Title: v.Title, Path: r.Path, Ref: v.Ref,
+					Unversioned: v.Kind == "unversioned",
+				})
 			}
 			if p.Title == "" {
 				p.Title = plan.inputs[groups[id][0].Path].Title

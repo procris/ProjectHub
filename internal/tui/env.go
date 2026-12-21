@@ -180,8 +180,9 @@ func (m *Model) envPrompt(e Environment, check envTransport) {
 		m.confirm(i18n.T("Check SSH")+"?", preview, func() tea.Cmd {
 			ctx, cancel := context.WithTimeout(m.ctx, 15*time.Second)
 			m.details(i18n.T("Checking"), preview, i18n.T("Esc · Cancel"))
-			progress := m.modal
-			progress.cancel = func() tea.Cmd { cancel(); return nil }
+			screen := m.modal
+			screen.progress = true
+			screen.cancel = func() tea.Cmd { cancel(); return nil }
 			store := m.app.Store
 			return func() tea.Msg {
 				defer cancel()
@@ -194,7 +195,7 @@ func (m *Model) envPrompt(e Environment, check envTransport) {
 				}
 				err := store.SaveEnvCheck(e, req.Identity, state)
 				return result{nil, func() tea.Cmd {
-					if m.modal == progress {
+					if m.modal == screen {
 						e.Local.State = state
 						e.Local.Checked = m.stamp()
 						m.details(i18n.T("Check SSH"), m.envLine(e), envDescription(e))

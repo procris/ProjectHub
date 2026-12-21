@@ -186,6 +186,10 @@ func (a App) inspect(ctx context.Context, c Catalog, only string) Catalog {
 				continue
 			}
 			seen[dir] = true
+			if r.Unversioned {
+				r.State = "disabled"
+				continue
+			}
 			var streams []Repo
 			sets[r] = &streams
 			wg.Go(func() { streams = inspectStreams(ctx, p, *r); r.Scan = streams[0].Scan })

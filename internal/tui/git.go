@@ -89,6 +89,12 @@ func releaseStatus(r Repo) string {
 }
 
 func repoStatus(r Repo) string {
+	if r.Unversioned {
+		if r.Problem != "" {
+			return r.Problem
+		}
+		return i18n.T("No Git") + " · " + r.Path
+	}
 	if r.Inactive {
 		return gitStatus(r)
 	}

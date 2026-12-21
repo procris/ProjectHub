@@ -58,15 +58,20 @@ func TestUI02(t *testing.T) {
 	m := New(withPendingRepo(testCatalog(2)))
 	size(m, 120, 36)
 	raw := m.View().Content
-	for _, s := range []string{"48;2;120;222;187", "38;2;120;222;187", "38;2;69;81;105", "38;2;234;195;124", "48;2;21;25;35"} {
+	for _, s := range []string{"48;2;120;222;187", "38;2;19;27;36", "38;2;69;81;105", "48;2;21;25;35"} {
 		if !strings.Contains(raw, s) {
 			t.Fatal(s)
 		}
 	}
+	press(m, "down")
+	if !strings.Contains(m.View().Content, "38;2;234;195;124") {
+		t.Fatal("inactive row lost warning color")
+	}
+	press(m, "up")
 	press(m, "enter", "2")
 	body := view(m)
 	for _, i := range []int{4, 16} {
-		if !strings.Contains(strings.Split(m.View().Content, "\n")[i-1], "48;2;38;62;67") {
+		if !strings.Contains(strings.Split(m.View().Content, "\n")[i-1], "48;2;120;222;187") {
 			t.Fatal(i)
 		}
 	}
@@ -82,6 +87,46 @@ func TestUI02(t *testing.T) {
 	t.Setenv("NO_COLOR", "1")
 	if m.View().Content != body {
 		t.Fatal("NO_COLOR")
+	}
+}
+func TestInvertedFocus(t *testing.T) {
+	t.Setenv("TERM", "xterm-256color")
+	t.Setenv("NO_COLOR", "")
+	if err := os.Unsetenv("NO_COLOR"); err != nil {
+		t.Fatal(err)
+	}
+	for theme, bg := range []string{"48;2;120;222;187", "48;2;0;119;99"} {
+		m := New(testCatalog(2))
+		m.theme = theme
+		size(m, 80, 24)
+		check := func(label string) {
+			t.Helper()
+			for _, line := range strings.Split(m.View().Content, "\n") {
+				if before, _, found := strings.Cut(line, "▶ "+label); found {
+					if i := strings.LastIndex(before, "\x1b["); i >= 0 && strings.Contains(before[i:], bg) {
+						return
+					}
+				}
+			}
+			t.Fatalf("theme %d: missing focus on %q\n%s", theme, label, view(m))
+		}
+		check("project-0")
+		press(m, "down")
+		check("project-1")
+		m.menu("Menu", []string{"First", "第二项"}, nil)
+		m.modal.meta = map[int]int{1: 6}
+		press(m, "down")
+		check("第二项")
+		m.form("Form", []string{"Name"}, []string{"Example"}, nil)
+		check("Name")
+		press(m, "tab")
+		check("[Ctrl+S]")
+		press(m, "tab")
+		check("[Esc]")
+		m.confirm("Confirm", "Continue?", nil)
+		check("Back")
+		press(m, "tab")
+		check("Confirm")
 	}
 }
 func TestUI03(t *testing.T) {

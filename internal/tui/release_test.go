@@ -115,6 +115,79 @@ func TestH01ManualReleaseNoLstat(t *testing.T) {
 	}
 }
 
+func TestDesktopReleaseWithoutLink(t *testing.T) {
+	m, _ := releaseFixture(t)
+	q := clone(m.C.Find(m.project))
+	q.Repos[0].Release = Policy{Enabled: true, Target: "сборка", Criterion: "package"}
+	if err := m.app.Save(&q); err != nil {
+		t.Fatal(err)
+	}
+	m.Update(press(m, "ctrl+r")())
+	press(m, "enter")
+	d := m.modal
+	if opts := d.fields[0].options; len(opts) != 1 || opts[0].id != "сборка" {
+		t.Fatal(view(m))
+	}
+	d.focus(0)
+	press(m, "unknown", "esc")
+	if m.modal != d || d.values()[0] != "сборка" {
+		t.Fatal(view(m))
+	}
+	d.fields[4].input.SetValue("file:///build")
+	if press(m, "ctrl+s") != nil || d.idx != 4 || d.err == "" {
+		t.Fatal(view(m))
+	}
+	d.fields[4].input.SetValue("")
+	releaseReview(t, m)
+	releaseConfirm(t, m)
+	p := m.app.Load().Find(m.project)
+	if len(p.Events) != 1 || p.Events[0].Evidence != "" || p.Events[0].Target != "сборка" || p.Events[0].Criterion != "package" {
+		t.Fatal(p.Events, view(m))
+	}
+}
+
+func TestPlanConfiguredTargets(t *testing.T) {
+	c := withPendingRepo(testCatalog(1))
+	p := c.Projects[0]
+	p.Repos[0].Release.Target = "сборка"
+	other := p.Repos[0]
+	other.ID, other.Release.Target = "web", "site"
+	p.Repos = append(p.Repos, other)
+	m := formsModel(t, c)
+	m.newPlan(p)
+	if got := m.modal.values(); got[0] != "сборка" || got[1] != "r/default" {
+		t.Fatal(got)
+	}
+	press(m, "right")
+	if got := m.modal.values(); got[0] != "site" || got[1] != "web/default" {
+		t.Fatal(got)
+	}
+}
+
+func TestReleaseTargetSwitch(t *testing.T) {
+	m, _ := releaseFixture(t)
+	q := clone(m.C.Find(m.project))
+	q.Repos[0].Components = []Component{{ID: "desktop", Targets: []Target{{ID: "stable", Criterion: "deploy"}, {ID: "stable", Criterion: "package"}, {ID: "beta", Criterion: "package"}}}}
+	if err := m.app.Save(&q); err != nil {
+		t.Fatal(err)
+	}
+	m.Update(press(m, "ctrl+r")())
+	press(m, "enter")
+	d := m.modal
+	if len(d.fields[0].options) != 3 {
+		t.Fatal(view(m))
+	}
+	d.focus(0)
+	press(m, "enter", "down", "enter")
+	d.fields[4].input.SetValue("  ")
+	releaseReview(t, m)
+	releaseConfirm(t, m)
+	p := m.app.Load().Find(m.project)
+	if len(p.Events) != 1 || p.Events[0].Target != "stable" || p.Events[0].Criterion != "package" || p.Events[0].Component != "desktop" {
+		t.Fatal(p.Events, view(m))
+	}
+}
+
 func TestH05ReleaseWriteRetry(t *testing.T) {
 	m, _ := releaseFixture(t)
 	d, want := m.modal, m.modal.values()

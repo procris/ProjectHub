@@ -90,7 +90,7 @@ func (v *canvas) overview(p *Project) {
 	v.help = i18n.T("I Inbox") + "    " + i18n.T("Esc Back    Tab Block    Enter Open    0 Projects    ! Attention    ? Help")
 	base := 9
 	w := v.w
-	// At 36 rows all five sections fit by using the space above the tabs.
+	// Keep room for the five headings on short terminals.
 	compact := v.H < 40 || v.block == 0 && v.H < 42
 	if compact {
 		base = 5
@@ -116,46 +116,27 @@ func (v *canvas) overview(p *Project) {
 		}
 	}
 	repos, docs, tasks, events := p.Active(), p.Docs(), p.Filter(""), feed(p, historyAll)
-	focused := max(1, v.block) - 1
-	available := v.footerRow - base
-	top := max(0, focused-max(0, (available-8)/5))
+	counts := [...]int{len(repos), len(docs), len(tasks), len(events), len(p.Endpoints)}
+	heights := overviewHeights(counts, v.block, v.footerRow-base)
 	y := base
-	for _, desc := range overviewBlocks[top:] {
+	for idx, desc := range overviewBlocks {
 		block := desc.id
-		x, limit := 0, 3
-		if v.block == block {
-			limit = desc.limit
-		}
-		if y+limit+1 >= v.footerRow {
-			break
-		}
-		lines := make([]string, limit+1)
+		count := counts[idx]
+		lines := make([]string, heights[idx])
+		limit := min(len(lines), desc.itemCount(count))
 		n := w - 4
-		count := len(desc.ids(p))
 		title := desc.header(count, w)
 		switch block {
 		case 1:
-			for i, r := range repos[:min(limit, count)] {
+			for i, r := range repos[:limit] {
 				s := repoStatus(r)
 				lines[i] = "◆ " + fit(r.Title, min(14, n/3)) + " · " + s
 			}
-			if count > 0 && count <= limit {
-				if log := repos[0].Log; len(log) > 0 {
-					c := log[0]
-					name := strings.TrimPrefix(c.Title, "feat: ")
-					if name != "" {
-						rr := []rune(name)
-						name = strings.ToUpper(string(rr[0])) + string(rr[1:])
-					}
-					lines[count] = pair(repos[0].Prefix(c.SHA)+"  "+name, v.age(c.At, false), n)
-					v.paint(y+1+count, 2, width(repos[0].Prefix(c.SHA)), metadata, 0, false)
-				}
-			}
-			if count > limit {
+			if count > 0 && limit < len(lines) {
 				lines[limit] = f(i18n.T("%d more repositories →"), count-limit)
 			}
 		case 2:
-			for i, d := range docs[:min(limit, count)] {
+			for i, d := range docs[:limit] {
 				typ := strings.ToUpper(d.Type)
 				if d.Type == "obsidian" {
 					typ = "OBS"
@@ -171,27 +152,33 @@ func (v *canvas) overview(p *Project) {
 				}
 				lines[i] = pair(fit(typ, 5)+d.Title, s, n)
 			}
-			if count > limit {
+			if count > 0 && limit < len(lines) {
 				lines[limit] = i18n.T("more: ") + i18n.Count(count-limit, "document", "documents") + " →"
 			}
 		case 3:
-			for i, t := range tasks[:min(limit, count)] {
+			for i, t := range tasks[:limit] {
 				lines[i] = pair(map[string]string{"doing": "● ", "todo": "○ ", "review": "◇ "}[t.Status]+t.Title, strings.ToUpper(t.ID), n)
 			}
-			lines[limit] = i18n.T("[3] All tasks →")
+			if count > 0 && limit < len(lines) {
+				lines[limit] = i18n.T("[3] All tasks →")
+			}
 		case 4:
-			for i, e := range events[:min(limit, count)] {
+			for i, e := range events[:limit] {
 				lines[i] = v.age(e.at, true) + "  " + sourceName(e.source) + " · " + e.obj + "  " + e.msg
 				if e.source == "RELEASE" {
 					lines[i] += " " + e.detail
 				}
 			}
-			lines[limit] = i18n.T("[7] Full history →")
+			if count == 0 {
+				lines[0] = i18n.T("[7] Full history →")
+			}
 		case 5:
-			for i, e := range p.Endpoints[:min(count, limit)] {
+			for i, e := range p.Endpoints[:limit] {
 				lines[i] = v.envLine(e)
 			}
-			lines[limit] = i18n.T("All endpoints →")
+			if count > 0 && limit < len(lines) {
+				lines[limit] = i18n.T("All endpoints →")
+			}
 		}
 		if count == 0 && block != 4 {
 			lines[0] = i18n.T("[N] Add")
@@ -200,45 +187,32 @@ func (v *canvas) overview(p *Project) {
 		if v.block == block {
 			color = accent
 			row := v.row
-			if row == min(desc.limit, count) && (desc.alwaysMore || count > desc.limit) {
-				row = limit
-			}
-			v.paint(y+1+row, x+2, n, text, selection, false)
-			if row < len(lines) {
+			if row >= 0 && row < len(lines) {
+				v.focus(y+1+row, 2, n)
 				lines[row] = "▶ " + ansi.Truncate(lines[row], n-2, "")
 			}
 		}
 		v.put(y, 0, "── "+title+" ──")
 		v.paint(y, 0, w, color, 0, true)
-		v.hotkeys(y, x+3, f("[g %d]", block))
-		v.hotkeys(y, x+w-3-width(i18n.T(desc.action)), i18n.T(desc.action))
-		if count == 0 && block != 4 {
-			v.hotkeys(y+1, x+2, lines[0])
+		v.hotkeys(y, 3, f("[g %d]", block))
+		v.hotkeys(y, w-3-width(i18n.T(desc.action)), i18n.T(desc.action))
+		if limit < len(lines) {
+			v.hotkeys(y+1+limit, 2, lines[limit])
 		}
-		if block == 3 || block == 4 {
-			v.hotkeys(y+1+limit, x+2, lines[limit])
-		}
-		v.click(x, y, w, 1, "heading", 0, block)
+		v.click(0, y, w, 1, "heading", 0, block)
 		aw := width(i18n.T(desc.action))
-		v.click(x+w-3-aw, y, aw, 1, "header-action", 0, block)
+		v.click(w-3-aw, y, aw, 1, "header-action", 0, block)
 		for i, s := range lines {
 			v.put(y+i+1, 2, fit(s, n))
-			if s != "" && s != dash(n) {
-				if block != 1 || i != count || count == 0 {
-					row := i
-					if i == limit {
-						row = min(desc.limit, count)
-					}
-					if i == limit && !desc.alwaysMore && count <= desc.limit {
-						v.click(x, y+1+i, w, 1, "objects", 0, block)
-					} else {
-						v.click(x, y+1+i, w, 1, "block", row, block)
-					}
+			v.click(0, y+1+i, w, 1, "block", i, block)
+			if block == 2 && i < limit {
+				name, selected := strings.CutPrefix(s, "▶ ")
+				left := 2
+				if selected {
+					left += 2
 				}
-				if block == 2 && i < min(limit, count) {
-					if parts := strings.Fields(strings.TrimPrefix(s, "▶ ")); len(parts) > 0 {
-						v.paint(y+i+1, x+2, width(parts[0]), map[string]role{"OBS": special, "PDF": failure, "MD": info}[parts[0]], 0, true)
-					}
+				if parts := strings.Fields(name); len(parts) > 0 {
+					v.paint(y+i+1, left, width(parts[0]), map[string]role{"OBS": special, "PDF": failure, "MD": info}[parts[0]], 0, true)
 				}
 			}
 		}
@@ -421,7 +395,7 @@ func (v *canvas) history(p *Project) {
 		s = fit(s, min(width(s), v.w/len(sources())-3))
 		if historyOrder[i] == v.source {
 			s = "▸ " + s
-			v.paint(9, x, width(s), accent, selection, true)
+			v.focus(9, x, width(s))
 		}
 		v.put(9, x, s)
 		v.click(x, 9, width(s), 1, "source", i, -1)

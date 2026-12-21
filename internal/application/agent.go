@@ -8,6 +8,7 @@ import (
 	"github.com/procris/ProjectHub/internal/i18n"
 	"github.com/procris/ProjectHub/internal/platform"
 	"github.com/procris/ProjectHub/internal/storage/markdown"
+	"github.com/procris/ProjectHub/internal/terminal"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -17,23 +18,32 @@ import (
 type Agent interface {
 	Command(context.Context, string, string, string) (*exec.Cmd, error)
 }
-type OpenCode struct{}
+type OpenCode struct{ Resume bool }
 
-func (OpenCode) Command(ctx context.Context, dir, mode, prompt string) (*exec.Cmd, error) {
+func (o OpenCode) Command(ctx context.Context, dir, mode, prompt string) (*exec.Cmd, error) {
 	if !filepath.IsAbs(dir) || strings.TrimSpace(prompt) == "" || strings.ContainsRune(prompt, 0) {
 		return nil, errors.New(i18n.T("Invalid directory or prompt"))
 	}
+	var cmd *exec.Cmd
 	switch mode {
 	case "interactive":
-		return interactiveCommand(ctx, dir), nil
+		cmd = interactiveCommand(ctx, dir)
 	case "run":
-		cmd := exec.CommandContext(ctx, "opencode", "run")
+		cmd = exec.CommandContext(ctx, "opencode", "run")
 		cmd.Dir = dir
 		cmd.Stdin = strings.NewReader(prompt)
 		cmd.WaitDelay = time.Second
-		return cmd, nil
+	default:
+		return nil, errors.New(i18n.T("Copy only"))
 	}
-	return nil, errors.New(i18n.T("Copy only"))
+	if o.Resume {
+		args, err := terminal.SessionArgs(ctx, cmd.Path, dir)
+		if err != nil {
+			return nil, err
+		}
+		cmd.Args = append(cmd.Args, args...)
+	}
+	return cmd, nil
 }
 
 // BeginRun rechecks the selected workspace snapshot before releasing control.

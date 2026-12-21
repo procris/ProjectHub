@@ -31,6 +31,13 @@ func TestH38IntegratedV08(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("DISPLAY", ":fake")
+	for _, name := range []string{"konsole", "xterm"} {
+		if err := os.Symlink(exe, filepath.Join(bin, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
 	now := time.Now().UTC().Add(-24 * time.Hour)
 	other := domain.Project{Meta: domain.Meta{Doc: markdown.Fresh("project"), Title: "Unrelated", Created: now, Updated: now}, Stage: "active"}
 	if err := m.app.Save(&other); err != nil {
@@ -102,11 +109,25 @@ Review synthetic changes.
 		t.Fatal(view(m))
 	}
 	preview := strings.Join(m.modal.lines, "\n")
-	for _, want := range []string{id, "workspace/review", "OpenCode", exe, "Review synthetic changes."} {
+	for _, want := range []string{id, "workspace/review", "OpenCode", exe, "Review synthetic changes.", "→ konsole"} {
 		if !strings.Contains(preview, want) {
 			t.Fatalf("missing %q in prompt preview: %s", want, preview)
 		}
 	}
+	size(m, 80, 24)
+	press(m, "t")
+	if len(m.modal.lines) < 4 || m.modal.lines[1] != "konsole · Available" || m.modal.lines[2] != "xterm · Available" || m.modal.lines[3] != "ptyxis · Unavailable" {
+		t.Fatal(view(m))
+	}
+	press(m, "down", "down", "down", "enter")
+	if saved, err := m.app.Commands.Profile(); err != nil || saved != "" || !strings.Contains(m.modal.err, "ptyxis") {
+		t.Fatal(saved, err, view(m))
+	}
+	press(m, "up", "enter")
+	if saved, err := m.app.Commands.Profile(); err != nil || saved != "xterm" || m.modal.actions["l"] == nil {
+		t.Fatal(saved, err, view(m))
+	}
+	size(m, 120, 36)
 	press(m, "esc", "esc", "2", "r", "ctrl+g")
 	if m.modal == nil || m.modal.kind != "form" || m.modal.values()[2] != tip {
 		t.Fatal(view(m))

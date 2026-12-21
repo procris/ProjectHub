@@ -40,7 +40,11 @@ The bounded PDF reader handles explicit page objects and plain or Flate-compress
 
 ## Discovery and recovery
 
-Configure `work=/absolute/path` in **S → Machine roots**. Choose **X → Discover projects**, enter root IDs, depth and optional comma-separated exclusions, then **Ctrl+S**. Inspect the scan. No candidate starts selected. Enter configures a candidate. Use the same new project ID or **Ctrl+G** to group or attach; **Ctrl+D** excludes it. Review stage, tags, title and repository IDs. **End → Enter** previews changes. Confirm explicitly. Standalone manifest folders become directory resources with no document grant. Nested repositories are separate; detached worktrees cannot be registered. No Git initialization or remote setup occurs.
+Configure `work=/absolute/path` in **S → Machine roots**. Choose **X → Discover projects**, enter root IDs, depth and optional comma-separated exclusions, then **Ctrl+S**. **Inspect scan** shows all candidates and diagnostics. No candidate starts selected. Enter configures a candidate. Use the same new project ID or **Ctrl+G** to group or attach; **Ctrl+D** excludes it. Review stage, tags, title and repository IDs. **Ctrl+S** marks the selection with ✓. **End → Enter** opens **Add projects**, listing only the selected paths grouped by project. Confirm explicitly.
+
+Every selected path appears in **Repositories**. Git repositories retain their detected local branch. Standalone manifest folders use `unversioned: true` with an empty branch. ProjectHub indexes their stack and skips Git inspection and release tracking. After initializing Git yourself, edit the repository and enter its local branch to enable Git inspection. Nested repositories are separate; detached worktrees cannot be registered. Discovery never initializes Git or configures remotes.
+
+For a folder imported as a directory resource by an earlier version, open **g 2 → Enter → R** and save with **Ctrl+S**. The original resource stays in place to preserve existing links.
 
 On conflict, check the operation ID and completed/pending groups. Retry unchanged choices for the same operation or rescan after restart. Previously registered roots appear with their owners. Resolve conflicting catalog edits before confirming again. Existing project metadata is retained on attachment.
 

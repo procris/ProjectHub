@@ -29,7 +29,8 @@ func TestInteractiveRepositorySession(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write("opencode", `printf '%s\n%s\n%s\n' "$PWD" "$0" "$#" >> "$LAUNCH_LOG"
+	write("opencode", `if [ "$1" = session ]; then echo '[]'; exit 0; fi
+printf '%s\n%s\n%s\n' "$PWD" "$0" "$#" >> "$LAUNCH_LOG"
 exit "${FAKE_EXIT:-0}"`)
 	write("git", `case "$*" in
 *" status "*) printf '# branch.oid 1111111111111111111111111111111111111111\000# branch.head main\000' ;;
@@ -115,5 +116,20 @@ esac`)
 	got, err := os.ReadFile(log)
 	if err != nil || string(got) != strings.Repeat(dir+"\n"+path+"\n0\n", 3) {
 		t.Fatalf("cwd, executable, argc: %q, %v", got, err)
+	}
+	write("opencode", `printf '[{"directory":"%s","id":"ses_current","updated":1}]' "$PWD"`)
+	cmd, held, err := a.BeginInteractive(t.Context(), p, r, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	held.Release()
+	if strings.Join(cmd.Args[1:], " ") != "--session ses_current" {
+		t.Fatal(cmd.Args)
+	}
+	for _, mode := range []string{"interactive", "run"} {
+		cmd, err := (OpenCode{Resume: true}).Command(t.Context(), dir, mode, "sample")
+		if err != nil || !strings.HasSuffix(strings.Join(cmd.Args, " "), " --session ses_current") {
+			t.Fatal(mode, cmd, err)
+		}
 	}
 }

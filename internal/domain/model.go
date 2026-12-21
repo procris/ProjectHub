@@ -163,6 +163,7 @@ type Repo struct {
 	Component            Component     `yaml:"-"`
 	Commands             CommandPolicy `yaml:"commands,omitempty"`
 	ID, Title, Path, Ref string
+	Unversioned          bool `yaml:"unversioned,omitempty"`
 	Release              Policy
 	Inactive             bool `yaml:",omitempty"`
 	Scan                 `yaml:"-"`

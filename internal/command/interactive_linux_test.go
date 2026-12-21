@@ -39,7 +39,8 @@ func TestH24H27H29PromptJournal(t *testing.T) {
 	exe := filepath.Join(bin, "opencode")
 	fake := `#!/bin/sh
 if [ "$1" = --help ]; then echo ' --prompt  startup'; exit 0; fi
-printf '%s\n' "$PWD" "$#" "$1" "$2" >> "$XDG_CACHE_HOME/seen"
+if [ "$1" = session ]; then printf '[{"id":"ses_latest","directory":"%s","updated":123}]' "$PWD"; exit 0; fi
+printf '%s\n' "$PWD" "$#" "$@" >> "$XDG_CACHE_HOME/seen"
 `
 	file(t, exe, fake)
 	raw := "---\nschema: 1\nkind: command\nid: audit\ntitle: Audit\nscope: workspace\nexecutor: prompt\ncwd: repo\nterminal: separate\n---\nPRIVATE ${project.id}\n$(no) ${repo.id}"
@@ -97,7 +98,7 @@ printf '%s\n' "$PWD" "$#" "$1" "$2" >> "$XDG_CACHE_HOME/seen"
 		}
 	}
 	got := readText(t, filepath.Join(bin, "seen"))
-	if got != dirs[0]+"\n2\n--prompt\nPRIVATE p\n$(no) a\n" {
+	if got != dirs[0]+"\n4\n--session\nses_latest\n--prompt\nPRIVATE p\n$(no) a\n" {
 		t.Fatal(got)
 	}
 	r, err := s.Show(x.ID)

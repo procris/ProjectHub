@@ -241,8 +241,8 @@ commands.go:showCommand a delete r r
 commands.go:showConflict c
 decisions.go:showDecision p s t
 delivery.go:deliveryKey a c c e enter h j n p r u
-details.go:object d e o
-details.go:repoDetail 2 ctrl+d d e l o
+details.go:object d e o r
+details.go:repoDetail 2 ctrl+d d d e e l o o
 details.go:taskDetail d h n r
 dialog.go:dialogKey ctrl+s ctrl+s ctrl+v down down end enter enter enter enter enter enter esc f3 home left pgdown pgup right shift+tab shift+tab shift+tab shift+tab shift+tab shift+tab tab tab tab tab tab up up
 discover.go:discoveryChoices ctrl+d ctrl+g

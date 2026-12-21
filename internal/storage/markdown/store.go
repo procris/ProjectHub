@@ -352,7 +352,7 @@ func merge(dst, old *yaml.Node, key string) {
 			if key == "" && (k.Value == "document_grants" || k.Value == "resume_days") && find(dst, "kind") != nil && find(dst, "kind").Value == "machine" {
 				continue
 			}
-			if key == "repositories" && k.Value == "components" && find(dst, "components") == nil {
+			if key == "repositories" && (k.Value == "components" || k.Value == "unversioned") && find(dst, k.Value) == nil {
 				continue
 			}
 			// Command policy extension fields are preserved by inline maps.

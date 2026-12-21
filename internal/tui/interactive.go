@@ -97,7 +97,7 @@ func (m *Model) openInteractive(p *Project, r Repo) tea.Cmd {
 		}
 		return m.bad(err)
 	}
-	m.details("OpenCode", cmd.Path, r.Dir, i18n.T("Working…"))
+	m.details("OpenCode", cmd.Path, r.Dir)
 	app, ctx := m.app, m.ctx
 	var held *lease.Lease
 	var session *exec.Cmd

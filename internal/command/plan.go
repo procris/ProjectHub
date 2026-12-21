@@ -263,6 +263,11 @@ func (s *Service) Plan(ctx context.Context, q Request) (Plan, error) {
 			}
 		}
 		if d.Executor == "workflow" && (p.Has("preflight") || p.Has("bump") || p.Has("commit") || p.Has("push") || d.Select == "changed_repositories") {
+			if r.Unversioned {
+				p.Skipped = append(p.Skipped, id+":NO_GIT")
+				p.Excluded = append(p.Excluded, t)
+				continue
+			}
 			reason := planGit(ctx, &p, &t, *r)
 			if reason != "" {
 				p.Skipped = append(p.Skipped, id+":"+reason)

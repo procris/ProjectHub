@@ -6,6 +6,7 @@ import (
 	"github.com/procris/ProjectHub/internal/gitcli"
 	"github.com/procris/ProjectHub/internal/i18n"
 	"github.com/procris/ProjectHub/internal/platform"
+	"github.com/procris/ProjectHub/internal/storage/markdown"
 	"slices"
 	"strings"
 	"time"
@@ -31,6 +32,23 @@ func (m *Model) object(p *Project, block int, id string, edit bool) {
 			m.details(d.Title, d.Type, d.Address, d.Path, d.Problem, "ID "+d.ID)
 			m.modal.actions = map[string]func() tea.Cmd{"o": func() tea.Cmd { return m.open(d.Address) }, "e": func() tea.Cmd { m.editDoc(p, &d); return nil }, "d": func() tea.Cmd { m.unlink(p, 2, id); return nil }}
 			m.modal.hint = i18n.T("O Open · E Edit · D Unlink")
+			if d.Type == "directory" && !slices.ContainsFunc(p.Active(), func(r Repo) bool { return r.Path == d.Path }) {
+				m.modal.hint += " · " + i18n.T("R Link as repository")
+				m.modal.actions["r"] = func() tea.Cmd {
+					parent := m.modal
+					r := Repo{ID: markdown.Fresh("repo").ID, Title: d.Title, Path: d.Path, Unversioned: true}
+					if dir, err := platform.Resolve(d.Path, m.C.Machine.Roots); err == nil {
+						if _, err := gitcli.Evidence(m.ctx, dir, "root"); err == nil {
+							if ref, err := gitcli.Evidence(m.ctx, dir, "branch"); err == nil && Ref(ref) {
+								r.Ref, r.Unversioned = ref, false
+							}
+						}
+					}
+					m.repoForm(p, r, true)
+					m.modal.prev = parent
+					return nil
+				}
+			}
 			return
 		}
 	}
@@ -39,6 +57,20 @@ func (m *Model) open(addr string) tea.Cmd {
 	return m.async(func() error { return platform.Open(m.ctx, addr, nil) }, func() tea.Cmd { m.modal = nil; return m.scan() })
 }
 func (m *Model) repoDetail(p *Project, r Repo) {
+	if r.Unversioned {
+		lines := []string{i18n.T("No Git"), r.Path, r.Dir}
+		if r.Problem != "" {
+			lines = append(lines, r.Problem)
+		}
+		m.details(r.Title, lines...)
+		m.modal.hint = i18n.T("O Open · E Edit · D Unlink")
+		m.modal.actions = map[string]func() tea.Cmd{
+			"o": func() tea.Cmd { return m.open(r.Dir) },
+			"e": func() tea.Cmd { m.editRepo(p, p.Repo(r.ID)); return nil },
+			"d": func() tea.Cmd { m.unlink(p, 1, r.ID); return nil },
+		}
+		return
+	}
 	lines := []string{gitStatus(r), worktreeStatus(r), releaseStatus(r)}
 	lines = append(lines, unstagedLines(r)...)
 	if r.Problem != "" {

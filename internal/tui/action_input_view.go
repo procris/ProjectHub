@@ -85,7 +85,7 @@ func (v *canvas) drawActionInput(d *dialog) {
 		details = append([]string{"× " + d.err}, details...)
 	}
 	if d.wait {
-		details = []string{i18n.T("Working…")}
+		details = []string{v.loader() + " " + i18n.T("Working…")}
 	}
 	details = wrapped(details, n)
 	limit := min(len(details), v.H-16)
@@ -123,7 +123,7 @@ func (v *canvas) drawActionInput(d *dialog) {
 	}
 	v.frame(x, y, w, title, lines, accent)
 	if len(options) > 0 {
-		v.paint(y+4+d.idx-start, x+2, n, accent, selection, true)
+		v.focus(y+4+d.idx-start, x+2, n)
 	}
 	v.cursor = tea.NewCursor(x+6+caret, y+1)
 	// Keep the ghost outside the selectable part of the input row.

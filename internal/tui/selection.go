@@ -114,9 +114,11 @@ func (v *canvas) projectCheckbox(x, y, row int, id string) {
 	box := "[ ]"
 	if v.pickIndex(id) >= 0 {
 		box = "[✓]"
+		v.paint(y, x, 3, black, highlight, true)
+	} else {
+		v.paint(y, x, 3, accent, 0, true)
 	}
 	v.put(y, x, box)
-	v.paint(y, x, 3, accent, 0, true)
 	v.click(x, y, 3, 1, "checkbox", row, -1)
 }
 

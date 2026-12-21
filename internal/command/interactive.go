@@ -185,7 +185,7 @@ func (s *Service) InteractivePlan(q Request, mode, pin string) (Interactive, err
 			if pin != x.Pin {
 				return x, errors.New("EXECUTABLE_CHANGED")
 			}
-			x.launch, err = terminal.Prepare(x.Profile, mode, x.Executable, x.Dir, x.Prompt)
+			x.launch, err = terminal.Prepare(x.Profile, mode, x.Executable, x.Dir, x.Prompt, repo != nil)
 			if err != nil {
 				return x, err
 			}

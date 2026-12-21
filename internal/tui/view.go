@@ -52,21 +52,23 @@ type Model struct {
 	boards      map[string]bool
 	focusTask   string
 	position
-	stack              []position
-	C                  Catalog
-	W, H, theme        int
-	now                time.Time
-	hits               []hit
-	notice             string
-	busy               bool
-	cancelScan         context.CancelFunc
-	modal              *dialog
-	app                application.App
-	ctx                context.Context
-	generation, serial int
-	timerID            int
-	queued             bool
-	deferred           *snapshot
+	stack                 []position
+	C                     Catalog
+	W, H, theme           int
+	now                   time.Time
+	hits                  []hit
+	notice                string
+	busy                  bool
+	animate, framePending bool
+	loaderFrame, prompts  int
+	cancelScan            context.CancelFunc
+	modal                 *dialog
+	app                   application.App
+	ctx                   context.Context
+	generation, serial    int
+	timerID               int
+	queued                bool
+	deferred              *snapshot
 }
 
 var labels = map[string]string{"active": "In development", "research": "Research", "paused": "Paused", "maintenance": "Maintenance", "archived": "Archived", "todo": "Planned", "doing": "In progress", "review": "In review", "done": "Done", "idea": "Idea", "high": "High", "normal": "Normal", "low": "Low", "": "All projects", "warnings": "Attention", "all": "All"}
@@ -136,11 +138,12 @@ const (
 	special
 	warning
 	failure
-	selection
+	statusBar
 	onAccent
 	black
 	metadata
 	highlight
+	selection
 )
 
 type Theme [14]string
@@ -177,6 +180,9 @@ func (v *canvas) paint(y, x, n int, fg, bg role, bold bool) {
 	if y > 0 && y <= v.H {
 		v.styles[y-1] = append(v.styles[y-1], span{x, x + n, fg, bg, bold})
 	}
+}
+func (v *canvas) focus(y, x, n int) {
+	v.paint(y, x, n, onAccent, selection, true)
 }
 func (v *canvas) click(x, y, w, h int, k string, row, block int) {
 	v.hits = append(v.hits, hit{x + 2, y - 1, w, h, k, row, block})
@@ -217,8 +223,7 @@ func (v *canvas) frame(x, y, w int, title string, lines []string, color role) {
 func (v *canvas) table(y int, s string, i int) {
 	v.put(y, 0, mark(i == v.row)+s)
 	if i == v.row {
-		v.paint(y, 0, v.w, text, selection, false)
-		v.paint(y, 0, 1, accent, 0, true)
+		v.focus(y, 0, v.w)
 	}
 	v.click(0, y, v.w, 1, "select", i, -1)
 }
@@ -241,6 +246,10 @@ func (v *canvas) render() string {
 		for _, s := range v.styles[i] {
 			for j := max(0, s.start); j < min(v.w, s.end); j++ {
 				a := &cells[j+2]
+				// Status colors, shortcuts and metadata must stay legible on the focused row.
+				if a.bg == selection {
+					continue
+				}
 				if s.fg != 0 {
 					a.fg = s.fg
 				}
@@ -257,6 +266,9 @@ func (v *canvas) render() string {
 				b++
 			}
 			s := cells[a]
+			if s.bg == selection {
+				s.bg = accent
+			}
 			style, ok := cache[s]
 			if !ok {
 				style = lip.NewStyle().Foreground(lip.Color("#" + pal[s.fg])).Background(lip.Color("#" + pal[s.bg])).Bold(s.bold)
@@ -319,7 +331,20 @@ func (m *Model) View() tea.View {
 			v.overview(p)
 		}
 	}
-	v.put(2, 0, pair(" PH  ProjectHub / "+name, f("● %s   %s    [!] %d", i18n.T("local"), m.now.Format("15:04"), count), v.w))
+	state := "● " + i18n.T("local")
+	if m.loading() {
+		label := i18n.T("Working…")
+		switch {
+		case m.prompts > 0 || m.cancelRun != nil:
+			label = "OpenCode"
+		case m.busy:
+			label = i18n.T("Scanning…")
+		case m.indexing:
+			label = i18n.T("Indexing…")
+		}
+		state = m.loader() + " " + label
+	}
+	v.put(2, 0, pair(" PH  ProjectHub / "+name, f("%s   %s    [!] %d", state, m.now.Format("15:04"), count), v.w))
 	v.paint(2, 0, 4, onAccent, accent, true)
 	v.paint(2, 5, 10, text, 0, true)
 	v.action(2, "[!]", "!")
@@ -332,7 +357,7 @@ func (m *Model) View() tea.View {
 		v.status = m.queryError
 	}
 	v.put(v.footerRow, 0, v.status)
-	v.paint(v.footerRow, 0, v.w, text, selection, false)
+	v.paint(v.footerRow, 0, v.w, text, statusBar, false)
 	if v.footerRow < m.H-2 {
 		v.put(m.H-2, 0, dash(v.w))
 		v.paint(m.H-2, 0, v.w, border, 0, false)
@@ -359,6 +384,7 @@ func (m *Model) View() tea.View {
 			m.mouseBounds(4, 5, m.W-6, 1)
 			field := m.modal.fields[0].input
 			v.put(6, 0, fit("/ "+ansi.Strip(field.View()), v.w))
+			v.focus(6, 0, v.w)
 			v.cursor = field.Cursor()
 			if v.cursor != nil {
 				v.cursor.X += 4
@@ -560,7 +586,7 @@ func (v *canvas) tabs() {
 		k := s[:1]
 		if v.page == k {
 			s = "▸ " + s
-			v.paint(4, x, width(s), accent, selection, true)
+			v.focus(4, x, width(s))
 		} else {
 			v.paint(4, x, width(s), muted, 0, false)
 		}
@@ -577,6 +603,10 @@ func (v *canvas) tabs() {
 type item struct {
 	at                                   time.Time
 	source, obj, msg, id, detail, branch string
+}
+
+func (e item) selectionID() string {
+	return e.source + "/" + e.id + "/" + e.at.UTC().Format(time.RFC3339Nano) + "/" + e.detail
 }
 
 type historySource string

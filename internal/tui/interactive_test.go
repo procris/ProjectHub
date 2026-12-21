@@ -12,6 +12,34 @@ import (
 	. "github.com/procris/ProjectHub/internal/domain"
 )
 
+func TestActivityLoader(t *testing.T) {
+	m := New(Catalog{})
+	size(m, 80, 24)
+	m.animate = true
+	if m.nextFrame() != nil {
+		t.Fatal("idle timer")
+	}
+	m.busy = true
+	if m.nextFrame() == nil || m.nextFrame() != nil || !strings.Contains(view(m), "⠋") {
+		t.Fatal(view(m))
+	}
+	m.busy = false
+	m.prompts = 1
+	if _, cmd := m.Update(loaderTick{}); cmd == nil || !strings.Contains(view(m), "⠙ OpenCode") {
+		t.Fatal(view(m))
+	}
+	m.prompts = 0
+	m.details("Test", "Waiting")
+	m.modal.wait = true
+	if _, cmd := m.Update(loaderTick{}); cmd == nil || !strings.Contains(view(m), "⠹") {
+		t.Fatal(view(m))
+	}
+	m.modal.wait = false
+	if _, cmd := m.Update(loaderTick{}); cmd != nil || m.framePending || strings.Contains(view(m), m.loader()) {
+		t.Fatal(view(m))
+	}
+}
+
 func TestAgentChooserTaskAndShortcut(t *testing.T) {
 	p := &Project{Tasks: []Task{{Rank: 1}, {Rank: 2}}}
 	p.ID = "example"

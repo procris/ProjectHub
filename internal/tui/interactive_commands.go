@@ -88,9 +88,13 @@ func (m *Model) interactivePreview(q command.Request, e command.Entry, parent *d
 			lines = append(lines, k+": "+x.Args[k])
 		}
 	} else {
-		profile := x.Profile
-		if profile == "" {
-			profile = i18n.T("Automatic")
+		profile, profileErr := terminal.ResolveProfile(x.Profile)
+		if profileErr != nil {
+			err = profileErr
+			profile = profileErr.Error()
+		} else if x.Profile == "" {
+			x.Profile = profile
+			profile = i18n.T("Automatic") + " → " + profile
 		}
 		lines = append(lines, "OpenCode · "+mode+" · "+profile, x.Executable, x.Pin, i18n.T("Local processes may see arguments. OpenCode may send prompts to its provider. Never include secrets."), x.Prompt)
 	}
@@ -126,10 +130,11 @@ func (m *Model) interactivePreview(q command.Request, e command.Entry, parent *d
 			return nil
 		}
 		d.actions["t"] = func() tea.Cmd {
-			profiles := append([]string{""}, terminal.Profiles()...)
-			labels := slices.Clone(profiles)
-			labels[0] = i18n.T("Automatic")
+			profiles, labels := terminalChoices()
 			m.menu(i18n.T("Terminal profile"), labels, func(i int) tea.Cmd {
+				if _, err := terminal.ResolveProfile(profiles[i]); err != nil {
+					return m.bad(err)
+				}
 				if err := m.app.Commands.SetProfile(profiles[i]); err != nil {
 					return m.bad(err)
 				}
@@ -154,7 +159,7 @@ func (m *Model) interactivePreview(q command.Request, e command.Entry, parent *d
 		service, ctx := m.app.Commands, m.ctx
 		if x.Action == "" {
 			m.modal = nil
-			m.notice = i18n.T("Launching separate terminal")
+			m.prompts++
 			return func() tea.Msg {
 				prepared, err := service.InteractivePlan(q, mode, x.Pin)
 				if err == nil && (prepared.Dir != x.Dir || prepared.Prompt != x.Prompt || prepared.Executable != x.Executable || x.Profile != "" && prepared.Profile != x.Profile) {
@@ -184,4 +189,27 @@ func (m *Model) interactivePreview(q command.Request, e command.Entry, parent *d
 		}
 		return run()
 	}
+}
+
+func terminalChoices() ([]string, []string) {
+	profiles := []string{""}
+	auto := i18n.T("Unavailable")
+	if name, err := terminal.ResolveProfile(""); err == nil {
+		auto = name
+	}
+	labels := []string{i18n.T("Automatic") + " → " + auto}
+	var missing []string
+	for _, name := range terminal.Profiles() {
+		if _, err := terminal.ResolveProfile(name); err != nil {
+			missing = append(missing, name)
+			continue
+		}
+		profiles = append(profiles, name)
+		labels = append(labels, name+" · "+i18n.T("Available"))
+	}
+	for _, name := range missing {
+		profiles = append(profiles, name)
+		labels = append(labels, name+" · "+i18n.T("Unavailable"))
+	}
+	return profiles, labels
 }

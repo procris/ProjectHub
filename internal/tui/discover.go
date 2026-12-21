@@ -42,11 +42,14 @@ func (m *Model) discoveryForm() {
 func (m *Model) discoveryChoices(plan application.Discovery, parent *dialog, selected map[string]application.Registration, idx int) {
 	var lines []string
 	var changes []application.Registration
+	highlights := map[int]int{}
 	for _, c := range plan.Candidates {
 		r, ok := selected[c.Path]
-		line := mark(ok) + c.Title + " · " + c.Path
+		line := "  " + c.Title + " · " + c.Path
 		if ok {
-			line += " → " + r.Project + "/" + r.Repo
+			name := "✓ " + registrationTitle(r, c)
+			highlights[len(lines)] = width(Safe(name))
+			line = name + " · " + c.Path
 			changes = append(changes, r)
 		}
 		if !c.Selectable {
@@ -54,28 +57,23 @@ func (m *Model) discoveryChoices(plan application.Discovery, parent *dialog, sel
 		}
 		lines = append(lines, line)
 	}
-	lines = append(lines, i18n.T("Inspect scan"), i18n.T("Review registration"))
+	lines = append(lines, i18n.T("Inspect scan"), i18n.T("Add projects"))
 	m.menu(i18n.T("Discover projects"), lines, func(i int) tea.Cmd {
 		menu := m.modal
 		if i == len(plan.Candidates)+1 {
 			if len(changes) == 0 {
 				return m.bad(errors.New("Select a repository"))
 			}
-			var summary []string
-			for _, r := range changes {
-				summary = append(summary, f("%s → %s / %s · %s · %s · %s", r.Path, r.Project, r.Repo, r.Title, r.Stage, strings.Join(r.Tags, ", ")))
-				if hash := plan.Hashes[r.Project]; hash != "" {
-					summary = append(summary, i18n.T("Expected hash")+": "+hash)
-				}
-			}
 			app, ctx := m.app, m.ctx
-			m.confirm(i18n.T("Register these projects?"), strings.Join(append(summary, plan.Lines...), "\n"), func() tea.Cmd {
+			m.confirm(i18n.T("Add projects"), "", func() tea.Cmd {
 				return m.write(func() error { return app.Register(ctx, plan, changes) })
 			})
+			m.modal.lines, m.modal.emphasis = registrationSummary(plan, changes)
 			return nil
 		}
 		if i == len(plan.Candidates) || !plan.Candidates[i].Selectable {
-			m.details(i18n.T("Inspect scan"), plan.Lines...)
+			m.details(i18n.T("Inspect scan"))
+			m.modal.lines, m.modal.emphasis = scanSummary(plan)
 			m.modal.prev = menu
 			return nil
 		}
@@ -153,5 +151,98 @@ func (m *Model) discoveryChoices(plan application.Discovery, parent *dialog, sel
 	})
 	m.modal.prev = parent
 	m.modal.idx = idx
-	m.modal.hint = i18n.T("Enter Configure · End Review · Esc Back")
+	m.modal.emphasis = highlights
+	m.modal.hint = i18n.T("Enter Configure · End → Enter Add projects · Esc Back")
+}
+
+func registrationTitle(r application.Registration, c application.Candidate) string {
+	if r.Title != "" {
+		return r.Title
+	}
+	return c.Title
+}
+
+func candidateLines(c application.Candidate) []string {
+	kind := i18n.T("Repository")
+	if c.Kind == "unversioned" {
+		kind += " · " + i18n.T("No Git")
+	}
+	lines := []string{kind + ": " + c.Path}
+	if len(c.Languages) > 0 {
+		lines = append(lines, i18n.T("Stack")+": "+strings.Join(c.Languages, ", "))
+	}
+	return lines
+}
+
+// Use the same registrations as Register. A project may own several paths.
+func registrationSummary(plan application.Discovery, changes []application.Registration) ([]string, map[int]int) {
+	candidates := map[string]application.Candidate{}
+	for _, c := range plan.Candidates {
+		candidates[c.Path] = c
+	}
+	groups := map[string][]application.Registration{}
+	var ids, lines []string
+	for _, r := range changes {
+		if len(groups[r.Project]) == 0 {
+			ids = append(ids, r.Project)
+		}
+		groups[r.Project] = append(groups[r.Project], r)
+	}
+	highlights := map[int]int{}
+	for _, id := range ids {
+		if len(lines) > 0 {
+			lines = append(lines, "")
+		}
+		r := groups[id][0]
+		name := registrationTitle(r, candidates[r.Path])
+		highlights[len(lines)] = width(Safe(name))
+		status := i18n.T("New project")
+		if plan.Hashes[id] != "" {
+			status = i18n.T("Existing project") + " · " + id
+		}
+		lines = append(lines, name+" · "+status)
+		if r.Stage != "" && r.Stage != "active" {
+			lines = append(lines, i18n.T("Stage")+": "+label(r.Stage))
+		}
+		if len(r.Tags) > 0 {
+			lines = append(lines, i18n.T("Tags")+": "+strings.Join(r.Tags, ", "))
+		}
+		for _, entry := range groups[id] {
+			lines = append(lines, candidateLines(candidates[entry.Path])...)
+		}
+	}
+	return lines, highlights
+}
+
+func scanSummary(plan application.Discovery) ([]string, map[int]int) {
+	var lines []string
+	highlights := map[int]int{}
+	for _, c := range plan.Candidates {
+		if len(lines) > 0 {
+			lines = append(lines, "")
+		}
+		highlights[len(lines)] = width(Safe(c.Title))
+		lines = append(lines, c.Title)
+		lines = append(lines, candidateLines(c)...)
+		if c.Owner != "" {
+			lines = append(lines, i18n.T("Project")+": "+c.Owner)
+		}
+		if c.Ref != "" {
+			lines = append(lines, i18n.T("Branch")+": "+c.Ref)
+		}
+		if c.Reason != "" && c.Reason != "MANIFEST" && c.Reason != "GIT_ROOT" {
+			lines = append(lines, c.Reason)
+		}
+		if len(c.Evidence) > 0 {
+			lines = append(lines, i18n.T("Files")+": "+strings.Join(c.Evidence, ", "))
+		}
+	}
+	if len(plan.Diagnostics) > 0 {
+		lines = append(lines, i18n.T("Diagnostics")+":")
+		lines = append(lines, plan.Diagnostics...)
+	}
+	if len(lines) == 0 {
+		lines = []string{i18n.T("No records")}
+	}
+	return lines, highlights
 }

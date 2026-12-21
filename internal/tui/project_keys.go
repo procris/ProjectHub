@@ -49,14 +49,15 @@ func (m *Model) projectKey(p *Project, k string) tea.Cmd {
 		return m.relationshipKey(p, k)
 	case "1":
 		if m.block == 5 {
+			shown := overviewBlocks[4].itemCount(len(p.Endpoints))
 			switch {
 			case k == "n" || k == "enter" && len(p.Endpoints) == 0:
 				m.editEnv(p, nil)
-			case k == "enter" && m.row >= min(overviewBlocks[4].limit, len(p.Endpoints)):
+			case k == "enter" && m.row >= shown:
 				m.envList(p)
 			case k == "enter":
 				m.envDetail(p, p.Endpoints[m.row])
-			case k == "e" && m.row < min(overviewBlocks[4].limit, len(p.Endpoints)):
+			case k == "e" && m.row < shown:
 				m.editEnv(p, &p.Endpoints[m.row])
 			}
 			return nil

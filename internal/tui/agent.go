@@ -75,6 +75,11 @@ func (v *canvas) agentPage(p *Project) {
 	start := window(v.agentRow, len(options), h)
 	for i := start; i < min(start+h, len(options)); i++ {
 		lines[i-start] = mark(i == v.agentRow) + options[i]
+		if i == v.agentRow {
+			v.focus(8+i-start, 2, w-4)
+		} else if i >= 5 && strings.HasPrefix(options[i], "[x] ") {
+			v.paint(8+i-start, 4, 3, black, highlight, true)
+		}
 	}
 	v.frame(0, 7, w, i18n.T("Context")+" · "+Short(d.Task.ID), lines, accent)
 	x, y := w+2, 7

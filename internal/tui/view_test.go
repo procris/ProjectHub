@@ -89,7 +89,7 @@ func TestFrames(t *testing.T) {
 			for line, label := range map[string]map[int]string{
 				"D01":  {8: "Project", 9: "▶ project-0", 14: "project-5", 28: "Next step"},
 				"D01s": {8: "Project", 9: "▶ project-0", 16: "Next step"},
-				"P01":  {4: "▸ 1 Overview", 5: "Needs attention", 9: "01 Repositories", 14: "02 Resources", 29: "[g 5]"},
+				"P01":  {4: "▸ 1 Overview", 5: "Needs attention", 9: "01 Repositories", 11: "02 Resources", 17: "[g 5]"},
 				"R01":  {4: "▸ 2 Releases", 7: "RELEASE STATUS", 16: "▶ r"},
 				"T01":  {4: "▸ 3 Tasks", 7: "TASKS", 10: "No tasks"},
 				"H01":  {4: "▸ 7 History", 7: "PROJECT HISTORY", 12: "No events"},

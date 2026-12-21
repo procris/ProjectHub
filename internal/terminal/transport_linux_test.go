@@ -47,7 +47,8 @@ exit 0
 	bin := filepath.Join(dir, "fake opencode")
 	must(t, os.WriteFile(bin, []byte(`#!/bin/sh
 case "$*" in
-  --help) echo '  --prompt   startup prompt'; exit 0;;
+  'session list --format json --max-count 10000') printf '%s' "$SESSIONS"; exit 0;;
+  --help) echo '  --prompt, -p string     Prompt to use'; exit 0;;
   'run --help') echo 'opencode run [message..]'; exit 0;;
 esac
 printf '%s\0' "$PWD" "$@" > "$XDG_CACHE_HOME/result"
@@ -74,7 +75,7 @@ func TestDetached(t *testing.T) {
 			bin, dir := fixture(t)
 			master := pty(t)
 			const prompt = "- $HOME ' \" ; $(foo)\nпример 🌍"
-			p, err := Prepare("", mode, bin, dir, prompt)
+			p, err := Prepare("", mode, bin, dir, prompt, false)
 			must(t, err)
 			if mode == "run" {
 				t.Setenv("FAKE_EXIT", "7")
@@ -133,15 +134,48 @@ func TestDetached(t *testing.T) {
 	}
 }
 
+func TestRepositorySession(t *testing.T) {
+	bin, dir := fixture(t)
+	other := t.TempDir()
+	t.Setenv("SESSIONS", fmt.Sprintf(`[
+		{"id":"ses_other","directory":%q,"updated":999},
+		{"id":"ses_old","directory":%q,"updated":1},
+		{"id":"ses_recent","directory":%q,"updated":3},
+		{"id":"ses_middle","directory":%q,"updated":2}
+	]`, other, dir, dir, dir))
+	for mode, want := range map[string][]string{
+		"interactive": {"--session", "ses_recent", "--prompt=-test"},
+		"run":         {"run", "--session", "ses_recent", "--", "-test"},
+	} {
+		p, err := Prepare("", mode, bin, dir, "-test", true)
+		must(t, err)
+		if !slices.Equal(p.request.Args, want) {
+			t.Fatal(p.request.Args)
+		}
+	}
+	for _, list := range []string{"[]", fmt.Sprintf(`[{"directory":%q,"id":"ses_elsewhere"}]`, other)} {
+		t.Setenv("SESSIONS", list)
+		args, err := SessionArgs(t.Context(), bin, dir)
+		must(t, err)
+		if len(args) != 0 {
+			t.Fatal(args)
+		}
+	}
+	t.Setenv("SESSIONS", "invalid private data")
+	if _, err := SessionArgs(t.Context(), bin, dir); err == nil || strings.Contains(err.Error(), "private") {
+		t.Fatal(err)
+	}
+}
+
 func TestPrepare(t *testing.T) {
 	bin, dir := fixture(t)
-	check := func(prompt string) error { _, err := Prepare("", "interactive", bin, dir, prompt); return err }
+	check := func(prompt string) error { _, err := Prepare("", "interactive", bin, dir, prompt, false); return err }
 	for _, s := range []string{"", " ", "a\x00b", "\xff", strings.Repeat("a", 12001)} {
 		if check(s) == nil {
 			t.Fatal("invalid prompt accepted")
 		}
 	}
-	p, err := Prepare("", "interactive", bin, dir, "sample")
+	p, err := Prepare("", "interactive", bin, dir, "sample", false)
 	must(t, err)
 	if !slices.Equal(p.request.Args, []string{"--prompt", "sample"}) {
 		t.Fatal("wrong args")
@@ -169,9 +203,37 @@ func TestPrepare(t *testing.T) {
 	}
 }
 
+func TestLinuxProfileDetection(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	t.Setenv("DISPLAY", ":fake")
+	t.Setenv("WAYLAND_DISPLAY", "wayland-test")
+	if _, err := ResolveProfile(""); err == nil || !strings.Contains(err.Error(), "konsole") || !strings.Contains(err.Error(), "PATH") {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"xterm", "konsole"} {
+		must(t, os.WriteFile(filepath.Join(dir, name), []byte("not executed"), 0700))
+		if got, err := ResolveProfile(""); err != nil || got != name {
+			t.Fatal(got, err)
+		}
+	}
+	if _, err := ResolveProfile("kitty"); err == nil || !strings.Contains(err.Error(), "kitty") {
+		t.Fatal(err)
+	}
+	t.Setenv("DISPLAY", "")
+	if _, err := ResolveProfile("xterm"); err == nil || !strings.Contains(err.Error(), "DISPLAY") {
+		t.Fatal(err)
+	}
+	if got, err := ResolveProfile(""); err != nil || got != "konsole" {
+		t.Fatal(got, err)
+	}
+}
+
 func TestAdapters(t *testing.T) {
 	for profile, prefix := range map[string][]string{
 		"ptyxis": {"--new-window", "--"}, "kgx": {"--"}, "gnome-terminal": {"--window", "--"},
+		"konsole": {"-e"}, "xterm": {"-e"}, "alacritty": {"-e"}, "ghostty": {"-e"},
+		"kitty": nil, "xfce4-terminal": {"--window", "--execute"}, "wezterm": {"start", "--always-new-process", "--"},
 		"native": nil, "Terminal": {"-n", "-a", "/System/Applications/Utilities/Terminal.app"},
 	} {
 		dir := t.TempDir()
@@ -241,7 +303,7 @@ func TestProfileAndBusy(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "result")); !os.IsNotExist(err) {
 		t.Fatal("profile test ran OpenCode")
 	}
-	p, err := Prepare("", "run", bin, dir, "example")
+	p, err := Prepare("", "run", bin, dir, "example", false)
 	must(t, err)
 	l, err := lease.Acquire(dir)
 	must(t, err)

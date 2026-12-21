@@ -35,8 +35,10 @@ type dialog struct {
 	fields                 []field
 	lines                  []string
 	meta                   map[int]int // Width of the technical prefix on each source line.
+	emphasis               map[int]int // Width of the highlighted prefix, excluding the menu cursor.
 	prev                   *dialog
 	wait                   bool
+	progress               bool
 	review                 bool
 	original               position
 	actions                map[string]func() tea.Cmd
@@ -336,10 +338,12 @@ func (v *canvas) drawDialog() {
 	n := w - 4
 	var body, footer []string
 	focus, active := -1, -1
+	buttonX, buttonWidth := 0, 0
 	var fields []int
 	hints := hintLines(d.hint, n)
 	footer = append(footer, hints...)
 	meta := d.meta
+	emphasis := d.emphasis
 	switch d.kind {
 	case "form":
 		for i, p := range d.fields {
@@ -378,10 +382,15 @@ func (v *canvas) drawDialog() {
 		if d.review {
 			action = i18n.T("Review")
 		}
-		footer = append(footer, mark(d.idx == len(d.fields))+"[Ctrl+S] "+action+"   "+mark(d.idx == len(d.fields)+1)+i18n.T("[Esc] Cancel   Tab / Shift+Tab"))
-	case "confirm", "init":
-		body = wrapped(d.lines, n)
-		footer = append(footer, mark(d.idx == 0)+i18n.T("Back")+"      "+mark(d.idx == 1)+i18n.T("Confirm")+"    Tab · Enter · Esc")
+		save := mark(d.idx == len(d.fields)) + "[Ctrl+S] " + action
+		cancel := mark(d.idx == len(d.fields)+1) + i18n.T("[Esc] Cancel   Tab / Shift+Tab")
+		footer = append(footer, save+"   "+cancel)
+		if d.idx == len(d.fields) {
+			buttonWidth = width(save)
+		} else if d.idx == len(d.fields)+1 {
+			label, _, _ := strings.Cut(cancel, "   ")
+			buttonX, buttonWidth = width(save)+3, width(label)
+		}
 	case "menu":
 		for i, s := range d.lines {
 			body = append(body, mark(i == d.idx)+s)
@@ -394,22 +403,35 @@ func (v *canvas) drawDialog() {
 		footer = append(footer, i18n.T("↑↓ Select · Enter Open · Esc Back"))
 	default:
 		meta = make(map[int]int)
+		emphasis = make(map[int]int)
 		for i, s := range d.lines {
 			parts := wrapped([]string{s}, n)
-			left := d.meta[i]
+			left, bold := d.meta[i], d.emphasis[i]
 			for _, part := range parts {
-				if left > 0 {
-					meta[len(body)] = min(left, width(part))
-					left -= width(part)
+				if left > 0 || bold > 0 {
+					w := width(part)
+					meta[len(body)] = min(left, w)
+					emphasis[len(body)] = min(bold, w)
+					left, bold = max(0, left-w), max(0, bold-w)
 				}
 				body = append(body, part)
 			}
 		}
-		footer = append(footer, i18n.T("↑↓ Scroll · Esc Back"))
+		if d.kind == "confirm" || d.kind == "init" {
+			back := mark(d.idx == 0) + i18n.T("Back")
+			confirm := mark(d.idx == 1) + i18n.T("Confirm")
+			footer = append(footer, back+"      "+confirm+"    Tab · Enter · Esc")
+			buttonWidth = width(back)
+			if d.idx == 1 {
+				buttonX, buttonWidth = width(back)+6, width(confirm)
+			}
+		} else {
+			footer = append(footer, i18n.T("↑↓ Scroll · Esc Back"))
+		}
 	}
 	controls := len(footer) - 1
 	if d.wait {
-		footer = append(footer, i18n.T("Working…"))
+		footer = append(footer, v.loader()+" "+i18n.T("Working…"))
 	}
 	errLines := errorLines(d.err, n, v.H-14-len(footer))
 	footer = append(footer, errLines...)
@@ -433,6 +455,9 @@ func (v *canvas) drawDialog() {
 	}
 	v.frame(x, y, w, d.title, lines, accent)
 	controlY := y + len(lines) - len(footer) + 1 + controls
+	if buttonWidth > 0 {
+		v.focus(controlY, x+2+buttonX, min(buttonWidth, n-buttonX))
+	}
 	for i, line := range footer {
 		if i < len(hints) || i == controls {
 			v.hotkeys(y+len(lines)-len(footer)+1+i, x+2, line)
@@ -457,7 +482,7 @@ func (v *canvas) drawDialog() {
 		}
 	}
 	if active >= 0 && active < size {
-		v.paint(y+1+active, x+2, n, accent, selection, true)
+		v.focus(y+1+active, x+2, n)
 		if d.kind == "form" && d.idx < len(d.fields) && len(d.fields[d.idx].options) == 0 {
 			v.editorBounds(x+6, y+1+active, d.fields[d.idx].input.Width(), min(size-active-1, d.fields[d.idx].input.Height()))
 			v.cursor = d.fields[d.idx].input.Cursor()
@@ -470,6 +495,16 @@ func (v *canvas) drawDialog() {
 	}
 	for j := 0; j < min(len(body)-d.scroll, size); j++ {
 		i := d.scroll + j
+		if d.kind == "menu" && (strings.HasPrefix(d.lines[i], mark(true)) || strings.HasPrefix(d.lines[i], "[✓] ")) {
+			v.paint(y+1+j, x+4, min(n-2, width(d.lines[i])), black, highlight, true)
+		}
+		if size := emphasis[i]; size > 0 {
+			left := x + 2
+			if d.kind == "menu" {
+				left += 2
+			}
+			v.paint(y+1+j, left, min(size, x+2+n-left), black, highlight, true)
+		}
 		if size := meta[i]; size > 0 {
 			left := x + 2
 			if d.kind == "menu" {

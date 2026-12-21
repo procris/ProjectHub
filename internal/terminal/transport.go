@@ -84,6 +84,14 @@ func launcher(r request, dir string) (*exec.Cmd, error) {
 		args = append([]string{"--"}, args...)
 	case "gnome-terminal":
 		args = append([]string{"--window", "--"}, args...)
+	case "konsole", "xterm", "alacritty", "ghostty":
+		args = append([]string{"-e"}, args...)
+	case "xfce4-terminal":
+		args = append([]string{"--window", "--execute"}, args...)
+	case "kitty":
+		// The first positional argument is the program.
+	case "wezterm":
+		args = append([]string{"start", "--always-new-process", "--"}, args...)
 	case "Terminal":
 		// Terminal opens an executable .command document. No string
 		// substitution into the script, including the path to this binary.
@@ -155,7 +163,7 @@ func (p Plan) Launch(ctx context.Context, started func()) error {
 		return err
 	}
 	if cmd.Start() != nil {
-		return problem("Cannot start separate terminal; test the profile and check desktop access")
+		return fmt.Errorf("%s: %w", r.Profile, problem("Cannot start separate terminal; test the profile and check desktop access"))
 	}
 	go func() {
 		if cmd.Wait() != nil {
@@ -165,7 +173,7 @@ func (p Plan) Launch(ctx context.Context, started func()) error {
 	l.SetDeadline(t.Expires)
 	conn, err := l.Accept()
 	if err != nil {
-		return problem("Terminal helper did not connect; test the profile and check desktop access")
+		return fmt.Errorf("%s: %w", r.Profile, problem("Terminal helper did not connect; test the profile and check desktop access"))
 	}
 	defer conn.Close()
 	l.Close()

@@ -47,7 +47,27 @@ func (m *Model) timer() tea.Cmd {
 	return tea.Tick(time.Duration(seconds)*time.Second, func(t time.Time) tea.Msg { return tick{t, id} })
 }
 func (m *Model) Init() tea.Cmd {
-	return tea.Batch(m.scan(), m.timer(), reminderTick())
+	m.animate = true
+	return tea.Batch(m.scan(), m.timer(), reminderTick(), m.nextFrame())
+}
+
+type loaderTick struct{}
+
+var loaderFrames = []rune("⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏")
+
+func (m *Model) loader() string { return string(loaderFrames[m.loaderFrame]) }
+
+func (m *Model) loading() bool {
+	return m.busy || m.indexing || m.prompts > 0 || m.cancelRun != nil ||
+		m.modal != nil && (m.modal.wait || m.modal.progress || m.job != nil && m.modal == m.job.screen)
+}
+
+func (m *Model) nextFrame() tea.Cmd {
+	if !m.animate || m.framePending || !m.loading() {
+		return nil
+	}
+	m.framePending = true
+	return tea.Tick(120*time.Millisecond, func(time.Time) tea.Msg { return loaderTick{} })
 }
 func (m *Model) scan() tea.Cmd {
 	if m.busy {
@@ -97,9 +117,12 @@ func (m *Model) ids() []string {
 		}
 		b := overviewBlocks[m.block-1]
 		a = b.ids(p)
-		limit := b.limit
-		more := len(a) > limit || b.alwaysMore
-		a = a[:min(len(a), limit)]
+		limit := b.itemCount(len(a))
+		more := len(a) > overviewMaxRows
+		if b.id == 4 {
+			more = len(a) == 0
+		}
+		a = a[:limit]
 		if more {
 			a = append(a, "more")
 		}
@@ -117,7 +140,7 @@ func (m *Model) ids() []string {
 		}
 	case "7":
 		for _, e := range feed(p, m.source) {
-			a = append(a, e.source+"/"+e.id+"/"+e.at.UTC().Format(time.RFC3339Nano)+"/"+e.detail)
+			a = append(a, e.selectionID())
 		}
 	case "6":
 		for _, e := range m.entries {
@@ -306,10 +329,19 @@ func (m *Model) accept(s snapshot) tea.Cmd {
 	}
 	return nil
 }
-func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	var cmd tea.Cmd
+func (m *Model) Update(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
+	defer func() {
+		if frame := m.nextFrame(); frame != nil {
+			cmd = tea.Batch(cmd, frame)
+		}
+	}()
 	switch k := msg.(type) {
+	case loaderTick:
+		m.framePending = false
+		m.loaderFrame = (m.loaderFrame + 1) % len(loaderFrames)
+		return m, nil
 	case promptDone:
+		m.prompts = max(0, m.prompts-1)
 		if k.err != nil {
 			if m.modal == nil {
 				var conflict *lease.Conflict

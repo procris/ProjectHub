@@ -68,7 +68,7 @@ func (v *canvas) kanban(p *Project) {
 		x := j * w
 		v.put(7, x, fit(mark(focus)+names[col], w))
 		if focus {
-			v.paint(7, x, w, accent, selection, true)
+			v.focus(7, x, w)
 		}
 		size := max(1, (v.H-14)/6)
 		start := 0
@@ -91,7 +91,14 @@ func (v *canvas) kanban(p *Project) {
 				v.status = t.ID + " · " + label(t.Status)
 				v.put(v.H-6, 0, t.Title)
 			}
-			v.frame(x, 8+6*(i-start), w-1, mark(sel)+Short(t.ID)+" "+label(t.Priority), lines, color)
+			y := 8 + 6*(i-start)
+			v.frame(x, y, w-1, mark(sel)+Short(t.ID)+" "+label(t.Priority), lines, color)
+			if sel {
+				v.focus(y, x, w-1)
+				for k := range lines {
+					v.focus(y+1+k, x+1, w-3)
+				}
+			}
 		}
 	}
 	v.put(v.H-5, 0, i18n.T("Enter Details · E Edit · M Status / order · Shift+←→ Move"))

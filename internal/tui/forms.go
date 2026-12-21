@@ -79,15 +79,19 @@ func clone(p *Project) Project {
 }
 func (m *Model) editRepo(p *Project, old *Repo) {
 	r := Repo{ID: markdown.Fresh("repo").ID, Ref: "refs/heads/main", Release: Policy{Target: "production", Criterion: "deploy"}}
-	enabled, initial := "off", "unknown"
 	if old != nil {
 		r = *old
-		if r.Release.Enabled {
-			enabled = "on"
-		}
-		if r.Release.Initial == "never" {
-			initial = "never"
-		}
+	}
+	m.repoForm(p, r, old == nil)
+}
+
+func (m *Model) repoForm(p *Project, r Repo, create bool) {
+	enabled, initial := "off", "unknown"
+	if r.Release.Enabled {
+		enabled = "on"
+	}
+	if r.Release.Initial == "never" {
+		initial = "never"
 	}
 	target, criterion := r.Release.Target, r.Release.Criterion
 	if target == "" {
@@ -105,12 +109,13 @@ func (m *Model) editRepo(p *Project, old *Repo) {
 		r.Title = s[0]
 		r.Path = s[1]
 		r.Ref = s[2]
+		r.Unversioned = r.Unversioned && r.Ref == ""
 		for _, item := range q.Active() {
 			if item.ID != r.ID && item.Path == r.Path {
 				return m.bad(errors.New(i18n.T("Path already linked")))
 			}
 		}
-		if old == nil {
+		if create {
 			q.Repos = append(q.Repos, r)
 		} else {
 			*q.Repo(r.ID) = r
@@ -126,6 +131,9 @@ func (m *Model) editRepo(p *Project, old *Repo) {
 		return i >= 4 && (d.fields[3].input.Value() != "on" || i < 6 && len(r.Components) > 0)
 	}
 	d.hint = i18n.T("On compares releases · Off keeps history · Unknown: record a baseline with 2 → R")
+	if r.Unversioned {
+		d.hint = i18n.T("Leave the branch blank for a folder without Git")
+	}
 }
 func (m *Model) editDoc(p *Project, old *Resource) {
 	r := Resource{ID: markdown.Fresh("resource").ID, Type: "file"}
@@ -276,19 +284,27 @@ func (m *Model) statusDialog(p *Project, t Task) {
 func (m *Model) release(p *Project, r Repo) {
 	session := &releaseSession{Model: m, project: p, repo: r}
 	doc := markdown.Fresh("release")
-	m.form(i18n.T("Release · ")+r.Title+" · "+r.Release.Criterion, []string{i18n.T("Target"), i18n.T("Version / build"), i18n.T("Released SHA · Ctrl+G for branch tip"), i18n.T("Release time RFC3339"), i18n.T("HTTP(S) link"), "*" + i18n.T("Comment")}, []string{r.Release.Target, "", "", m.stamp().Format(time.RFC3339), "", ""}, func(s []string) tea.Cmd {
+	m.form(i18n.T("Release · ")+r.Title+" · "+r.Release.Criterion, []string{i18n.T("Target"), i18n.T("Version / build"), i18n.T("Released SHA · Ctrl+G for branch tip"), i18n.T("Release time RFC3339"), i18n.T("HTTP(S) link (optional)"), "*" + i18n.T("Comment")}, []string{releaseTarget(r), "", "", m.stamp().Format(time.RFC3339), "", ""}, func(s []string) tea.Cmd {
 		at, e := time.Parse(time.RFC3339, s[3])
 		if e != nil {
 			return m.bad(e)
 		}
 		r := session.repo
-		ev := Event{Doc: doc, Repo: r.ID, Project: p.ID, Target: s[0], Version: s[1], SHA: s[2], Released: at.UTC(), Recorded: m.stamp(), Criterion: r.Release.Criterion, Source: "manual", Evidence: s[4]}
+		evidence := strings.TrimSpace(s[4])
+		if evidence != "" && CleanEvidence(evidence) == "" {
+			m.modal.focus(4)
+			return m.bad(errors.New(i18n.T("Enter an HTTP(S) link or leave it blank")))
+		}
+		ev := Event{Doc: doc, Repo: r.ID, Project: p.ID, Target: r.Release.Target, Version: s[1], SHA: s[2], Released: at.UTC(), Recorded: m.stamp(), Criterion: r.Release.Criterion, Source: "manual", Evidence: evidence}
 		ev.Component = r.Component.ID
 		ev.Body = s[5]
 		var cm Commit
 		return session.refresh(func(p *Project, roots map[string]string) error {
 			var err error
 			ev, cm, err = application.Prepare(m.ctx, p, roots, ev)
+			if err != nil && err.Error() == "AMBIGUOUS_OR_UNKNOWN_STREAM" {
+				return errors.New(i18n.T("Release stream changed · Ctrl+R to reselect"))
+			}
 			return err
 		}, func() tea.Cmd {
 			r := session.repo

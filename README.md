@@ -15,6 +15,10 @@ In Windows Terminal use `.\phub.exe` and Windows paths. Without `--home`, Projec
 
 * From the catalog, press **Ctrl+E**, type **c**, press **Tab**, type **t**, press **Right**, then **Enter**. This opens a task draft for the highlighted project, even with other projects checked. **?** searches the [action map](docs/action-map.md); Enter in that browser inserts a phrase. Try `create task --title "Update dependencies" --priority high`.
 * **6 → N** adds Process, Workflow, Prompt or Internal commands. [Two ready-to-use examples](docs/commands.md#interactive-commands) cover task creation and separate-terminal OpenCode. In the builder, **Ctrl+E** still edits Markdown.
+* In a Prompt preview, **T** lists available terminals first and marks unavailable profiles. **Automatic** shows the detected terminal. Press **T** in the list to test a profile without running OpenCode.
+* An animated text indicator in the header shows ongoing scans, indexing, commands and OpenCode sessions. It stops when the work finishes.
+* The active row, tab, card or button uses the theme's accent color as its background. Arrows remain visible in monochrome mode and with `NO_COLOR`.
+* Manual OpenCode launches in a repository resume the most recently updated session for that directory, including task handoffs and repository Prompt commands. With no matching session, OpenCode starts a new one. Earlier messages remain part of the resumed context.
 * Select **push git** on page **6**, press **K**, enter `GP`, then **Ctrl+S**. **Ctrl+P → Ctrl+G → Ctrl+P** opens the normal preview. Press **L** to run the workflow, including the push. The pair is optional. **F1** in the palette shows assignments.
 * If a release shows **Recorded · comparison unavailable**, inspect **2 → H**, then **2 → D**. [Check and repair the path](docs/release-troubleshooting.md) before considering any ledger change. There is no `lstat` program to install.
 
@@ -22,12 +26,13 @@ See the [verification report](docs/v0.8-verification.md) and [pending owner walk
 
 ## Everyday controls, workspace tasks and batches
 
-* Press **g**, then **1–5**, to focus Repositories, Resources, Tasks, Recent events or Env in Overview. The active section expands from four to seven rows and scrolls into view. Click a heading to focus or its action to add an item or open History. Plain digits still open tabs.
+* Press **g**, then **1–5**, to focus Repositories, Resources, Tasks, Recent events or Env in Overview. Each section uses one to seven rows based on its contents. On short screens the focused section gets priority while all five headings stay visible. Click a heading to focus or its action to add an item or open History. Plain digits still open tabs.
 * Drag across visible text to copy. **Ctrl+Y** retries, **Esc** clears and **Ctrl+N** switches to native terminal selection and back. Settings also offers manual copy. **4** offers a task handoff or a task-free OpenCode session in a reviewed repository.
 * **Shift+W** opens workspace tasks even before the first project exists. **V** selects projects; **Space** toggles a row, **P** selects the page and **A** all matches. Review with Enter, then Ctrl+S. Choose task distribution, sequential agent work or a workspace command. Reopen saved work with **X → Batches**. Every project requires an explicit continuation.
 * **B** in the catalog creates a workspace command. **6 → N** opens the [command builder](docs/commands.md) in a project. **Ctrl+E** opens Markdown. **g 5 → N** adds a private endpoint. SSH checks require explicit confirmation and a verified host key.
 * With multiple projects checked, **Ctrl+P** or **:** lists workspace commands. Choose a process or workflow, review repository bindings with **Ctrl+S**, then press **L** in the preview to run in selection order. The batch stops on failure or cancellation. Prompts and internal commands open a target list for individual previews.
-* In discovery, open a repository and choose **Ctrl+G → Create a new project** or select an existing project. Save with **Ctrl+S**, then **End → Enter** to review registration.
+* In discovery, open a repository and choose **Ctrl+G → Create a new project** or select an existing project. **Ctrl+S** marks the selection with ✓. **End → Enter** opens **Add projects** with only your selections. Confirm to save them.
+* Discovered folders appear in **Repositories**, including folders marked **No Git**. To link a folder imported as a resource by an earlier version, select it under **g 2**, press **Enter → R**, then **Ctrl+S**. This keeps the original resource.
 
 See [workspace tasks, batches and SSH](docs/workspace-batches.md), [v0.7 verification](docs/v0.7-verification.md) and the [pending owner checklist](docs/review-after-v0.7.md).
 
@@ -131,8 +136,10 @@ See the [command guide](docs/commands.md) for Markdown definitions, per-reposito
 Open **! Attention** to see unstaged paths in a local changes warning. Press **Enter** for the full scrollable list in repository details. Keyboard hints use a contrasting color in both color themes; `NO_COLOR` keeps plain text.
 
 1. Open a project, press 2 and select a repository.
-2. Press R and enter the version, SHA and release time. Ctrl+G inserts the tracked branch tip. Ctrl+S opens review with Back selected. Press Tab, Enter to confirm.
+2. Press R and select a configured target for the repository and component. Ctrl+R refreshes the available release streams. Enter the version, SHA and release time. Ctrl+G inserts the tracked branch tip. The HTTP(S) link is optional for manual releases. Ctrl+S opens review with Back selected. Press Tab, Enter to confirm.
 3. H opens release history. Press V on a mistaken record, enter a reason and confirm. This appends a `release_void` event. For an actual rollback, record a new release with the deployed SHA.
+
+For a desktop build, edit the repository in Overview (**g 1 → E**). For a repository without components, set a target such as `desktop` and choose `package` as the criterion. For component-based repositories, configure the component's targets in `project.md`.
 
 When linking a repository, specify a local branch such as `refs/heads/main`, tracking (`yes` or `no`), a target (usually `production`) and a criterion (`deploy`, `package` or `tag`). Enter `never` if nothing has shipped. A blank field without records means unknown. For an existing release enter the known SHA and time via 2 → R. Use the actual version and release time. **Confirmation does not deploy anything.**
 
@@ -143,6 +150,8 @@ By default comparison includes all tracked files. Working tree changes appear se
 See [Release plans and recovery](docs/releases.md) for a two-repository walkthrough, evidence formats, migration, worktree safety and Linux background workers. Manual recording remains available without a plan. The module is now `github.com/procris/ProjectHub`; the binary is still `phub`. Existing Markdown and schema-1 command journals need no conversion.
 
 On **2**, use **U** Status, **P** Plans, **J** Jobs, **E** Target and **N** New plan. In Plans or Jobs, **Enter** opens details and **A** opens actions. **C** opens the selected item's command. **R**, **H** and history **V** retain their release functions. **S → Notifications** configures optional desktop alerts. `phub check --notify` shares their local deduplication history. Desktop delivery defaults to off.
+
+Choosing a different configured target in a new plan resets the item list to the pending streams for that target.
 
 ## CLI
 

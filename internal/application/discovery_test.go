@@ -197,8 +197,11 @@ func TestDiscoveryResume(t *testing.T) {
 		t.Fatal("unexpected changes")
 	}
 	for _, p := range c.Projects {
-		if len(p.Repos) != 0 || len(p.Resources) != 1 || p.Resources[0].Type != "directory" {
+		if len(p.Active()) != 1 || len(p.Resources) != 0 || !p.Repos[0].Unversioned || p.Repos[0].Ref != "" || p.Repos[0].Path != "root://src/"+p.ID {
 			t.Fatal(p)
+		}
+		if _, err := os.Lstat(filepath.Join(root, p.ID, ".git")); !os.IsNotExist(err) {
+			t.Fatal("unexpected Git initialization", err)
 		}
 		if b, err := os.ReadFile(root + "/" + p.ID + "/pom.xml"); err != nil || string(b) != "unchanged" {
 			t.Fatal(err)

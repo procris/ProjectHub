@@ -11,6 +11,7 @@ import (
 	"github.com/procris/ProjectHub/internal/i18n"
 	"github.com/procris/ProjectHub/internal/lease"
 	"github.com/procris/ProjectHub/internal/platform"
+	"github.com/procris/ProjectHub/internal/terminal"
 )
 
 func interactiveCommand(ctx context.Context, dir string) *exec.Cmd {
@@ -73,5 +74,10 @@ func (a App) BeginInteractive(ctx context.Context, p *domain.Project, r domain.R
 	if cmd.Path != executable {
 		return fail(changed)
 	}
+	args, err := terminal.SessionArgs(ctx, cmd.Path, dir)
+	if err != nil {
+		return fail(err)
+	}
+	cmd.Args = append(cmd.Args, args...)
 	return cmd, held, nil
 }

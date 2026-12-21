@@ -47,10 +47,10 @@ func (m *Model) reviewLaunch(p *Project) tea.Cmd {
 	return m.launch(p, *r)
 }
 func (m *Model) launch(p *Project, r Repo) tea.Cmd {
-	m.details(i18n.T("Agent run"), r.Dir, i18n.T("Working…"))
+	m.details(i18n.T("Agent run"), r.Dir)
 	agent := m.agent
 	if agent == nil {
-		agent = application.OpenCode{}
+		agent = application.OpenCode{Resume: true}
 	}
 	d := m.draft
 	ctx, cancel := context.WithCancel(m.ctx)

@@ -11,6 +11,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/procris/ProjectHub/internal/application"
 	"github.com/procris/ProjectHub/internal/domain"
+	"github.com/procris/ProjectHub/internal/i18n"
 	"github.com/procris/ProjectHub/internal/portfolio"
 	"github.com/procris/ProjectHub/internal/storage/markdown"
 )
@@ -69,6 +70,194 @@ func TestDiscoveryNewProject(t *testing.T) {
 	press(m, "ctrl+g", "enter", "ctrl+s")
 	if r := selected[c.Path]; r.Title != c.Title || !domain.ID(r.Project) || m.C.Find(r.Project) != nil {
 		t.Fatal(r, view(m))
+	}
+}
+
+func TestDiscoveryAddOnlySelected(t *testing.T) {
+	defer i18n.Use(i18n.Current())
+	packs, _ := i18n.Load(t.TempDir())
+	if err := i18n.Select(packs, "ru"); err != nil {
+		t.Fatal(err)
+	}
+	m := formsModel(t, domain.Catalog{})
+	size(m, 80, 24)
+	check := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	check(m.app.Init())
+	root := t.TempDir()
+	machine := m.app.Load().Machine
+	machine.Roots = map[string]string{"src": root}
+	check(m.app.Save(&machine))
+	for _, name := range []string{"alpha", "bravo", "charlie", "delta", "echo"} {
+		dir := filepath.Join(root, name)
+		check(os.Mkdir(dir, 0700))
+		check(os.WriteFile(filepath.Join(dir, "package.json"), []byte(`{"name":"demo"}`), 0600))
+	}
+	m.C = m.app.Load()
+	plan, err := m.app.Discover(t.Context(), []string{"src"}, 8, nil)
+	check(err)
+	if len(plan.Candidates) != 5 {
+		t.Fatal(plan.Lines)
+	}
+	selected := map[string]application.Registration{}
+	m.discoveryChoices(plan, nil, selected, 2)
+	press(m, "enter", "ctrl+g", "enter")
+	m.modal.fields[1].input.SetValue("Мой проект")
+	press(m, "ctrl+s", "end")
+	t.Setenv("TERM", "xterm-256color")
+	t.Setenv("NO_COLOR", "1")
+	if !strings.Contains(m.View().Content, "✓ Мой проект") {
+		t.Fatal(view(m))
+	}
+	check(os.Unsetenv("NO_COLOR"))
+	if !strings.Contains(m.View().Content, "48;2;203;212;228") {
+		t.Fatal("missing selected project highlight")
+	}
+	if !strings.Contains(view(m), "✓ Мой проект") || m.modal.emphasis[2] == 0 || m.modal.lines[m.modal.idx] != "Добавить проекты" {
+		t.Fatal(view(m))
+	}
+	press(m, "up", "enter")
+	scan := strings.Join(m.modal.lines, "\n")
+	if !strings.Contains(scan, plan.Candidates[4].Path) || strings.Contains(scan, "suggested") || strings.Contains(scan, "MANIFEST") {
+		t.Fatal(scan)
+	}
+	press(m, "esc", "end", "enter")
+	if !strings.Contains(m.View().Content, "48;2;203;212;228") {
+		t.Fatal("missing confirmation highlight")
+	}
+	summary := strings.Join(m.modal.lines, "\n")
+	if m.modal.kind != "confirm" || m.modal.emphasis[0] != width("Мой проект") || strings.Count(summary, "root://") != 1 || !strings.Contains(summary, plan.Candidates[2].Path) || strings.Contains(summary, "repo-") {
+		t.Fatal(view(m))
+	}
+	press(m, "esc", "home", "down", "down", "enter", "ctrl+d", "end", "enter")
+	if len(selected) != 0 || m.modal.kind != "menu" || m.modal.err == "" {
+		t.Fatal(view(m))
+	}
+	press(m, "home", "down", "down", "enter", "ctrl+g", "enter", "ctrl+s", "end", "enter")
+	cmd := press(m, "tab", "enter")
+	if cmd == nil {
+		t.Fatal(view(m))
+	}
+	m.Update(cmd())
+	m.C = m.app.Scan(t.Context(), "")
+	projects := m.C.Projects
+	if len(projects) != 1 || len(projects[0].Active()) != 1 || len(projects[0].Resources) != 0 || projects[0].Repos[0].Path != plan.Candidates[2].Path {
+		t.Fatal(view(m))
+	}
+	repo := projects[0].Repos[0]
+	if !repo.Unversioned || repo.Problem != "" || repo.Dir == "" || len(m.C.Diagnostics) > 0 {
+		t.Fatal(repo, m.C.Diagnostics)
+	}
+	m.Update(m.refreshIndex(true)())
+	press(m, "enter", "g1")
+	if !strings.Contains(view(m), "Без Git") || !strings.Contains(view(m), "javascript") {
+		t.Fatal(view(m))
+	}
+	press(m, "enter")
+	if !strings.Contains(view(m), repo.Path) {
+		t.Fatal(view(m))
+	}
+}
+
+func TestLinkPreviouslyDiscoveredDirectory(t *testing.T) {
+	m, p := shortcutFixture(t)
+	dir := t.TempDir()
+	p.Resources = []domain.Resource{{ID: "repo-old", Type: "directory", Title: "Legacy folder", Path: dir}}
+	if err := m.app.Save(p); err != nil {
+		t.Fatal(err)
+	}
+	m.C = m.app.Scan(t.Context(), "")
+	m.home()
+	press(m, "enter", "g2", "enter", "r")
+	if m.modal == nil || m.modal.kind != "form" || m.modal.values()[1] != dir || m.modal.values()[2] != "" {
+		t.Fatal(view(m))
+	}
+	cmd := press(m, "ctrl+s")
+	if cmd == nil {
+		t.Fatal(view(m))
+	}
+	m.Update(cmd())
+	got := m.app.Load().Find(p.ID)
+	if got == nil || len(got.Active()) != 1 || !got.Repos[0].Unversioned || got.Repos[0].Path != dir || len(got.Docs()) != 1 {
+		t.Fatal(got)
+	}
+	m.editRepo(got, &got.Repos[0])
+	m.modal.fields[2].input.SetValue("refs/heads/trunk")
+	cmd = press(m, "ctrl+s")
+	if cmd == nil {
+		t.Fatal(view(m))
+	}
+	m.Update(cmd())
+	got = m.app.Load().Find(p.ID)
+	if got == nil || len(got.Repos) != 1 || got.Repos[0].Unversioned || got.Repos[0].Ref != "refs/heads/trunk" {
+		t.Fatal(got, m.app.Load().Diagnostics)
+	}
+}
+
+func TestDiscoveryLinksGitRootWithManifest(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("requires git")
+	}
+	m := formsModel(t, domain.Catalog{})
+	check := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	check(m.app.Init())
+	root := t.TempDir()
+	machine := m.app.Load().Machine
+	machine.Roots = map[string]string{"src": root}
+	check(m.app.Save(&machine))
+	dir := filepath.Join(root, "desktop")
+	for _, folder := range []string{".git/refs/heads", ".git/objects", "app"} {
+		check(os.MkdirAll(filepath.Join(dir, folder), 0700))
+	}
+	check(os.WriteFile(filepath.Join(dir, ".git", "HEAD"), []byte("ref: refs/heads/trunk\n"), 0600))
+	check(os.WriteFile(filepath.Join(dir, "app", "go.mod"), []byte("module example.org/app\n"), 0600))
+	m.C = m.app.Load()
+	plan, err := m.app.Discover(t.Context(), []string{"src"}, 8, nil)
+	check(err)
+	if len(plan.Candidates) != 1 || !plan.Candidates[0].Selectable {
+		t.Fatal(plan.Lines)
+	}
+	m.discoveryChoices(plan, nil, map[string]application.Registration{}, 0)
+	cmd := press(m, "enter", "ctrl+g", "enter", "ctrl+s", "end", "enter", "tab", "enter")
+	if cmd == nil {
+		t.Fatal(view(m))
+	}
+	m.Update(cmd())
+	m.C = m.app.Scan(t.Context(), "")
+	if len(m.C.Projects) != 1 || len(m.C.Projects[0].Active()) != 1 {
+		t.Fatal(m.C.Diagnostics, view(m))
+	}
+	r := m.C.Projects[0].Repos[0]
+	if r.Unversioned || r.Ref != "refs/heads/trunk" || r.Path != "root://src/desktop" || !r.StatusOK {
+		t.Fatal(r)
+	}
+	press(m, "enter", "g1")
+	if !strings.Contains(view(m), "Git · trunk") {
+		t.Fatal(view(m))
+	}
+}
+
+func TestDiscoveryGroupSummary(t *testing.T) {
+	plan := application.Discovery{Candidates: []application.Candidate{
+		{Path: "root://src/web", Languages: []string{"javascript", "typescript"}},
+		{Path: "root://src/api", Languages: []string{"go"}},
+	}, Hashes: map[string]string{"shop": "private-hash"}}
+	lines, names := registrationSummary(plan, []application.Registration{
+		{Project: "shop", Title: "Shop", Path: plan.Candidates[0].Path},
+		{Project: "shop", Title: "Shop", Path: plan.Candidates[1].Path},
+	})
+	text := strings.Join(lines, "\n")
+	if len(names) != 1 || strings.Count(text, "Shop") != 1 || strings.Count(text, "root://") != 2 || !strings.Contains(text, "javascript, typescript") || strings.Contains(text, "private-hash") {
+		t.Fatal(text)
 	}
 }
 

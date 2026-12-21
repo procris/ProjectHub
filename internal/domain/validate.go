@@ -137,7 +137,11 @@ func Validate(d Doc, value any) error {
 			if !validComponents(r) {
 				return fmt.Errorf("INVALID_COMPONENT: %s", r.ID)
 			}
-			if !ID(r.ID) || seen[r.ID] || strings.TrimSpace(r.Title) == "" || !pathOK(r.Path) || !Ref(r.Ref) || r.Release.Enabled && !policy(r.Release.Target, r.Release.Criterion) || r.Release.Initial != "" && r.Release.Initial != "never" {
+			validBranch := Ref(r.Ref)
+			if r.Unversioned {
+				validBranch = r.Ref == "" && !r.Release.Enabled && len(r.Components) == 0
+			}
+			if !ID(r.ID) || seen[r.ID] || strings.TrimSpace(r.Title) == "" || !pathOK(r.Path) || !validBranch || r.Release.Enabled && !policy(r.Release.Target, r.Release.Criterion) || r.Release.Initial != "" && r.Release.Initial != "never" {
 				return fmt.Errorf(i18n.T("Check ID, path, branch and release tracking: %s"), r.ID)
 			}
 			seen[r.ID] = true

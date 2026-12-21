@@ -9,16 +9,48 @@ import (
 type overviewBlock struct {
 	id                 int
 	title, action, key string
-	limit              int
-	alwaysMore         bool
 }
 
-var overviewBlocks = []overviewBlock{
-	{1, "01 Repositories", "[N] Add", "n", 6, false},
-	{2, "02 Resources", "[N] Add", "n", 6, false},
-	{3, "03 Tasks", "[N] New", "n", 6, true},
-	{4, "04 Recent events", "[7] History", "7", 6, true},
-	{5, "Env", "[N] Add", "n", 6, true},
+const overviewMaxRows = 7
+
+var overviewBlocks = [...]overviewBlock{
+	{1, "01 Repositories", "[N] Add", "n"},
+	{2, "02 Resources", "[N] Add", "n"},
+	{3, "03 Tasks", "[N] New", "n"},
+	{4, "04 Recent events", "[7] History", "7"},
+	{5, "Env", "[N] Add", "n"},
+}
+
+// History already has a link in its heading. Other long lists reserve
+// the last row for opening the complete list.
+func (b overviewBlock) itemCount(count int) int {
+	if count > overviewMaxRows && b.id != 4 {
+		return overviewMaxRows - 1
+	}
+	return min(count, overviewMaxRows)
+}
+
+func overviewHeights(counts [len(overviewBlocks)]int, focus, available int) [len(overviewBlocks)]int {
+	var heights [len(overviewBlocks)]int
+	// Reserve a heading and one content row per section, then give the
+	// focused section priority and share remaining rows across the others.
+	remaining := available - 2*len(heights)
+	for i := range heights {
+		heights[i] = 1
+		if i+1 == focus {
+			heights[i] = max(1, min(counts[i], overviewMaxRows, remaining+1))
+			remaining -= heights[i] - 1
+		}
+	}
+	for row := 2; row <= overviewMaxRows && remaining > 0; row++ {
+		for i, count := range counts {
+			if i+1 != focus && count >= row && remaining > 0 {
+				heights[i]++
+				remaining--
+			}
+		}
+	}
+	return heights
 }
 
 func (b overviewBlock) ids(p *Project) []string {
@@ -38,7 +70,7 @@ func (b overviewBlock) ids(p *Project) []string {
 		}
 	case 4:
 		for _, e := range feed(p, historyAll) {
-			a = append(a, e.id)
+			a = append(a, e.selectionID())
 		}
 	case 5:
 		for _, e := range p.Endpoints {

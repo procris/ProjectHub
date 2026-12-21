@@ -24,10 +24,46 @@ type releaseSession struct {
 	draft   *dialog
 }
 
+func releaseTarget(r Repo) string {
+	// A component may use the same target for multiple criteria.
+	if len(r.Components) > 0 {
+		return r.Release.Target + " · " + r.Release.Criterion
+	}
+	return r.Release.Target
+}
+
 func (s *releaseSession) describeDraft() {
 	r := s.repo
-	s.draft.title = i18n.T("Release · ") + r.Title + " · " + r.Component.ID + " · " + r.Release.Criterion
-	s.draft.hint = i18n.T("Ctrl+G Tip · Ctrl+D Diagnose · Ctrl+R Refresh / stream") + " · " + r.Local()
+	d := s.draft
+	d.title = i18n.T("Release · ") + r.Title + " · " + r.Component.ID + " · " + r.Release.Criterion
+	d.hint = i18n.T("Ctrl+G Tip · Ctrl+D Diagnose · Ctrl+R Refresh / stream") + " · " + r.Local()
+	field := &d.fields[0]
+	field.input.SetValue(releaseTarget(r))
+	field.options = nil
+	streams := map[string]Repo{}
+	for _, row := range tracked(s.project) {
+		if row.ID != r.ID || DefaultComponent(row.Component.ID) != DefaultComponent(r.Component.ID) {
+			continue
+		}
+		key := releaseTarget(row)
+		streams[key] = row
+		option := choice{id: key, caption: key}
+		if len(row.Components) == 0 {
+			option.help = i18n.T("Set the target and criterion in Overview → g 1 → E. For desktop builds, use package.")
+		}
+		field.options = append(field.options, option)
+	}
+	if len(field.options) == 0 {
+		field.options = []choice{{caption: i18n.T("Select release stream"), disabled: i18n.T("Release stream changed · Ctrl+R to reselect")}}
+	}
+	d.changed = func(i int) tea.Cmd {
+		if i == 0 {
+			s.repo = streams[field.input.Value()]
+			d.err = ""
+			s.describeDraft()
+		}
+		return nil
+	}
 }
 
 // Keep the editor alive while replacing the snapshot, including its machine
@@ -92,9 +128,6 @@ func (s *releaseSession) selectStream() tea.Cmd {
 	}
 	s.menu(i18n.T("Select release stream"), labels, func(i int) tea.Cmd {
 		r := rows[i]
-		if r.Release.Target != s.repo.Release.Target {
-			s.draft.fields[0].input.SetValue(r.Release.Target)
-		}
 		s.repo, s.modal = r, s.draft
 		s.draft.err = ""
 		s.describeDraft()

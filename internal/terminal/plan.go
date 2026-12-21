@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -39,13 +40,19 @@ func problem(key string) error { return errors.New(i18n.T(key)) }
 func Profiles() []string {
 	switch runtime.GOOS {
 	case "linux":
-		return []string{"ptyxis", "kgx", "gnome-terminal"}
+		return []string{"ptyxis", "kgx", "gnome-terminal", "konsole", "xfce4-terminal", "kitty", "alacritty", "wezterm", "ghostty", "xterm"}
 	case "darwin":
 		return []string{"Terminal"}
 	case "windows":
 		return []string{"native"}
 	}
 	return nil
+}
+
+// ResolveProfile checks the same prerequisites as launch without starting a process.
+func ResolveProfile(profile string) (string, error) {
+	r, err := selectProfile(profile)
+	return r.Profile, err
 }
 
 func selectProfile(profile string) (request, error) {
@@ -68,13 +75,22 @@ func selectProfile(profile string) (request, error) {
 			bin = self
 		}
 		if path, err := exec.LookPath(bin); err == nil && filepath.IsAbs(path) {
+			if name == "xterm" && os.Getenv("DISPLAY") == "" {
+				return request{}, problem("xterm requires DISPLAY. Enable XWayland or choose a Wayland terminal")
+			}
 			return request{Profile: name, Launcher: path, Helper: self}, nil
 		}
+		if profile != "" {
+			return request{}, fmt.Errorf(i18n.T("Cannot find executable %s. Check PATH and permissions or select Automatic"), bin)
+		}
 	}
-	return request{}, problem("Terminal unavailable; install a supported terminal or select another profile")
+	if profile != "" {
+		return request{}, problem("Unsupported terminal profile. Select Automatic or another profile")
+	}
+	return request{}, fmt.Errorf(i18n.T("No supported terminal found. Check PATH and permissions. Tried: %s"), strings.Join(Profiles(), ", "))
 }
 
-var promptFlag = regexp.MustCompile(`(?m)^[ \t]*(?:-[a-zA-Z],[ \t]*)?--prompt(?:[ \t=]|$)`)
+var promptFlag = regexp.MustCompile(`(?m)^[ \t]*(?:-[a-zA-Z],[ \t]*)?--prompt(?:[ \t=,]|$)`)
 var runUsage = regexp.MustCompile(`(?m)^[ \t]*(?:[Uu]sage:[ \t]*)?opencode(?:\.exe)?[ \t]+run(?:[ \t]|$)`)
 
 func capability(bin, mode string) error {
@@ -99,7 +115,7 @@ func capability(bin, mode string) error {
 }
 
 // Prepare expects an already trusted absolute OpenCode executable.
-func Prepare(profile, mode, executable, dir, prompt string) (Plan, error) {
+func Prepare(profile, mode, executable, dir, prompt string, resume bool) (Plan, error) {
 	if mode != "run" && mode != "interactive" {
 		return Plan{}, problem("Choose interactive or run mode")
 	}
@@ -126,6 +142,17 @@ func Prepare(profile, mode, executable, dir, prompt string) (Plan, error) {
 		} else {
 			r.Args = []string{"--prompt=" + prompt}
 		}
+	}
+	if resume {
+		args, err := SessionArgs(context.Background(), executable, dir)
+		if err != nil {
+			return Plan{}, err
+		}
+		at := 0
+		if mode == "run" {
+			at = 1
+		}
+		r.Args = slices.Insert(r.Args, at, args...)
 	}
 	p, err := seal(r)
 	if err != nil {

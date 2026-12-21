@@ -62,10 +62,6 @@ func (m *Model) mouse(x, y int) tea.Cmd {
 			m.block = h.block
 			m.row = h.row
 			return m.input("enter", nil)
-		case "objects":
-			m.focusBlock(h.block)
-			m.objects(m.C.Find(m.project), h.block)
-			return nil
 		case "source":
 			m.source = historyOrder[h.row]
 			m.row = 0
