@@ -96,8 +96,6 @@ func inventory() []Action {
 	add("Catalog", "none", "/", "search projects", "view", "Find projects by query")
 	add("Catalog", "none", "F", "filter projects", "view", "Set stack and text filters")
 	add("Filters", "filter draft", "Ctrl+V", "choose version", "view", "Choose a dependency version filter")
-	add("Catalog", "project", "W", "explain match", "view", "Inspect why the project matched")
-	add("Matches", "project match", "O", "open match", "external", "Open the matching source")
 	add("Catalog", "none", "X → Enter", "discover projects", "write", "Review discovered projects before import")
 	add("Catalog", "none", "X → Enter", "import tasks", "write", "Review a Backlog.md import")
 	add("Catalog", "none", "X → Enter", "document permissions", "write", "Review document indexing permissions")

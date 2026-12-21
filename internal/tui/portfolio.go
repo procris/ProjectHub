@@ -160,82 +160,32 @@ func (m *Model) guided() {
 		return nil
 	}
 }
-func (m *Model) why() {
-	report := m.report()
-	var lines []string
-	var hits []portfolio.Evidence
-	add := func(line string, e portfolio.Evidence) { lines = append(lines, line); hits = append(hits, e) }
-	if m.row < len(report.Results) {
-		r := report.Results[m.row]
-		for _, e := range r.Matches {
-			add(portfolio.Describe(e), e)
-		}
-		for _, hint := range r.Hints {
-			add(i18n.T("Starter hint")+": "+hint, portfolio.Evidence{})
-		}
-	}
-	for _, u := range report.Unresolved {
-		for _, e := range u.Matches {
-			add("? "+u.ID+" "+portfolio.Describe(e), e)
-		}
-	}
-	for _, problem := range report.Coverage.Unavailable {
-		add(problem, portfolio.Evidence{})
-	}
-	m.menu(i18n.T("Why matched?"), lines, func(i int) tea.Cmd {
-		e := hits[i]
-		parent := m.modal
-		m.details(i18n.T("Why matched?"), lines[i], e.Project, e.Excerpt, e.Declared, e.Confidence, e.Freshness, strings.Join(e.Supporting, ", "), e.Hash)
-		m.modal.prev = parent
-		if e.Resource != "" {
-			m.modal.hint = i18n.T("O Open")
-			m.modal.actions = map[string]func() tea.Cmd{"o": func() tea.Cmd {
-				c, err := m.app.ReadOnly()
-				if err != nil {
-					return m.bad(err)
-				}
-				p := c.Find(e.Project)
-				if p == nil {
-					return m.bad(errReload)
-				}
-				file, err := portfolio.DocumentHit(p, c.Machine, e)
-				if err != nil {
-					return m.bad(err)
-				}
-				return m.open(file)
-			}}
-		}
-		return nil
-	})
-}
 func (m *Model) actions() {
-	m.menu(i18n.T("Catalog actions"), []string{i18n.T("Stack and text filters"), i18n.T("Why matched?"), i18n.T("Document permissions"), i18n.T("Rebuild index"), i18n.T("Discover projects"), i18n.T("Resume project"), i18n.T("Import tasks from Backlog.md…"), i18n.T("Resume threshold"), i18n.T("Workspace tasks"), i18n.T("Select projects"), i18n.T("Batches")}, func(i int) tea.Cmd {
+	m.menu(i18n.T("Catalog actions"), []string{i18n.T("Stack and text filters"), i18n.T("Document permissions"), i18n.T("Rebuild index"), i18n.T("Discover projects"), i18n.T("Resume project"), i18n.T("Import tasks from Backlog.md…"), i18n.T("Resume threshold"), i18n.T("Workspace tasks"), i18n.T("Select projects"), i18n.T("Batches")}, func(i int) tea.Cmd {
 		parent := m.modal
 		switch i {
 		case 0:
 			m.guided()
 		case 1:
-			m.why()
-		case 2:
 			m.permissions()
-		case 3:
+		case 2:
 			m.modal = nil
 			return m.refreshIndex(true)
-		case 4:
+		case 3:
 			m.discoveryForm()
-		case 5:
+		case 4:
 			return m.resume()
-		case 6:
+		case 5:
 			m.importIntro()
-		case 7:
+		case 6:
 			m.resumeSettings()
-		case 8:
+		case 7:
 			m.workspaceTasks("")
-		case 9:
+		case 8:
 			m.modal = nil
 			m.selectProjects()
 			return nil
-		case 10:
+		case 9:
 			m.batches("")
 		}
 		if m.modal != nil && m.modal != parent {

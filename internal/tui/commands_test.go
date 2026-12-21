@@ -127,6 +127,10 @@ func TestMixedCommandHistory(t *testing.T) {
 			t.Fatal(plan.Lines(), r.Lines())
 		}
 	}
+	// A broken checkout still needs attention; an ordinary source folder does not.
+	if err := os.WriteFile(filepath.Join(p.Repos[0].Path, ".git"), []byte("broken"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	m.app.Commands = command.New(m.app.Store)
 	m.C = m.app.Scan(t.Context(), "")
 	p = m.C.Find(m.project)

@@ -73,7 +73,11 @@ func TestPortfolioNavigation(t *testing.T) {
 	if len(m.visible()) != 1 || !strings.Contains(view(m), "app.py") {
 		t.Fatal(view(m))
 	}
-	press(m, "w", "enter", "esc", "esc", "enter")
+	press(m, "w")
+	if m.modal != nil {
+		t.Fatal("unexpected match dialog")
+	}
+	press(m, "enter")
 	if m.project != id {
 		t.Fatal(m.position)
 	}

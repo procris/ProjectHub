@@ -1,6 +1,8 @@
 # ProjectHub 0.8.0
 
-ProjectHub is a local catalog of projects, resources, tasks and actual releases. The TUI and CLI use the same Markdown files and default to English. Use a terminal at least 80×24. Building requires the Go version in `go.mod`. Repository checks require Git on PATH. The application builds without CGO.
+ProjectHub is a local catalog of projects, resources, tasks and actual releases. The TUI and CLI share the same Markdown files. You can translate ProjectHub into other languages using [language packs](#settings-and-language-packs). A Russian language pack is included.
+
+Use a terminal at least 80×24. Building requires the Go version in `go.mod`. Repository checks require Git on PATH. The application builds without CGO.
 
 ```sh
 go build ./cmd/phub
@@ -33,12 +35,13 @@ See the [verification report](docs/v0.8-verification.md) and [pending owner walk
 * With multiple projects checked, **Ctrl+P** or **:** lists workspace commands. Choose a process or workflow, review repository bindings with **Ctrl+S**, then press **L** in the preview to run in selection order. The batch stops on failure or cancellation. Prompts and internal commands open a target list for individual previews.
 * In discovery, open a repository and choose **Ctrl+G → Create a new project** or select an existing project. **Ctrl+S** marks the selection with ✓. **End → Enter** opens **Add projects** with only your selections. Confirm to save them.
 * Discovered folders appear in **Repositories**, including folders marked **No Git**. To link a folder imported as a resource by an earlier version, select it under **g 2**, press **Enter → R**, then **Ctrl+S**. This keeps the original resource.
+* You can also add a source folder directly under **Repositories**. ProjectHub marks folders outside Git worktrees as **No Git** without raising an alert. You can open OpenCode, run tasks with **L** and execute process commands there. Git workflows, releases and isolated background jobs require Git. A configured branch is preserved and checked again on refresh. If you left the branch blank, set it after initializing Git.
 
 See [workspace tasks, batches and SSH](docs/workspace-batches.md), [v0.7 verification](docs/v0.7-verification.md) and the [pending owner checklist](docs/review-after-v0.7.md).
 
 ## Discovery, stack search and return to work
 
-Press **/** to search or **F → Stack and text filters** to build a query. Use lowercase **w** to inspect the module, declaration and version behind a match. **R** refreshes local evidence. **U** opens unfinished work for the selected project.
+Press **/** to search or **F → Stack and text filters** to build a query. **R** refreshes local evidence. **U** opens unfinished work for the selected project.
 
 Open **X → Discover projects** after configuring local roots in Settings. Review the candidates, group repositories or attach them to a project, then confirm. Document content is searchable only after you grant access in **Settings → Document permissions**. **X → Import tasks from Backlog.md…** previews a conversion into a separate home.
 
@@ -111,10 +114,10 @@ The filename stem must match `code` (e.g. `de` or `pt-br`). `en` and `ru` are re
 Press **A** on a task or **4** in a project. Use ↑/↓ and Enter to choose the repository, launch mode, template, template language and individual references. A star indicates a linked suggestion. Only checked references contribute paths. Use a file path for an Obsidian note, or a vault directory and a relative note name. Directories and URLs cannot be attached. External files can require additional permissions. PDF support depends on the tool.
 
 * **E** edits the prompt, **G** regenerates it, **P** previews and **C** copies. If the clipboard is unavailable, select the text in the read-only dialog. These actions work without Git or OpenCode. Escape closes the draft without changing the task.
-* Built-in implementation, planning and review instructions default to English independently of the UI. Add plain UTF-8 templates under `templates/<id>.md` (up to 1 MiB). Use `{{task}}` for the project and task including the original Markdown, `{{paths}}` for selected paths. Missing sections are appended. Templates do not evaluate expressions.
+* You can choose the language of built-in implementation, planning and review instructions independently of the UI. Add plain UTF-8 templates under `templates/<id>.md` (up to 1 MiB). Use `{{task}}` for the project and task including the original Markdown, `{{paths}}` for selected paths. Missing sections are appended. Templates do not evaluate expressions.
 * **Copy only** is the default. **Interactive** starts `opencode` in the selected directory; copy with C first, then paste in OpenCode. **Foreground command** sends the prompt to `opencode run` on stdin. Use a CLI supporting piped input. Press Esc to cancel the foreground process. If the CLI does not support this transport, use copy only.
 * **P** previews the prompt. **L** launches the selected mode directly. Opening OpenCode from the repository picker starts the session in the chosen directory. **OpenCode can edit files and send context to its configured provider.** The external tool retains its own permissions and logging. Use trusted workspaces and review sensitive text before launching.
-* On return, compare HEAD and dirty file counts. Concurrent edits may contribute. A successful process exit offers **R** to move the task to review. ProjectHub never automatically marks it done, records a release or deploys. An unfinished run is shown as unverified and is never restarted automatically.
+* On return, Git worktrees show HEAD and dirty file counts. Concurrent edits may contribute. Source folders without Git show the process result without a Git comparison. A successful process exit offers **R** to move the task to review. ProjectHub never automatically marks it done, records a release or deploys. An unfinished run is shown as unverified and is never restarted automatically.
 
 ## Custom commands and workflows
 

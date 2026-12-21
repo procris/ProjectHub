@@ -35,6 +35,7 @@ exit "${FAKE_EXIT:-0}"`)
 	write("git", `case "$*" in
 *" status "*) printf '# branch.oid 1111111111111111111111111111111111111111\000# branch.head main\000' ;;
 *--show-toplevel*) pwd ;;
+*--git-common-dir*) echo "$PWD/.git" ;;
 *symbolic-ref*|*--show-current*) echo main ;;
 *rev-parse*|*rev-list*|*show-ref*) echo 1111111111111111111111111111111111111111 ;;
 esac`)
@@ -47,6 +48,9 @@ esac`)
 	}
 	dir := filepath.Join(t.TempDir(), "space ; $HOME")
 	if err = os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Mkdir(filepath.Join(dir, ".git"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	p := &Project{Stage: "active", Repos: []Repo{{ID: "repo", Title: "Example", Ref: "refs/heads/main", Path: dir}}}
@@ -131,5 +135,30 @@ esac`)
 		if err != nil || !strings.HasSuffix(strings.Join(cmd.Args, " "), " --session ses_current") {
 			t.Fatal(mode, cmd, err)
 		}
+	}
+	if err := os.Remove(filepath.Join(dir, ".git")); err != nil {
+		t.Fatal(err)
+	}
+	p = a.Scan(t.Context(), "").Find(p.ID)
+	r = *p.Repo("repo")
+	if !r.NoGit || r.Unversioned || r.Ref != "refs/heads/main" || r.Problem != "" || len(p.Reasons) != 0 {
+		t.Fatal(r, p.Reasons)
+	}
+	cmd, held, err = a.BeginInteractive(t.Context(), p, r, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	held.Release()
+	if cmd.Dir != dir || strings.Join(cmd.Args[1:], " ") != "--session ses_current" {
+		t.Fatal(cmd.Dir, cmd.Args)
+	}
+	if err = os.Mkdir(filepath.Join(dir, ".git"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err = a.BeginInteractive(t.Context(), p, r, path); err == nil {
+		t.Fatal("accepted a changed working tree without a refresh")
+	}
+	if fresh := a.Scan(t.Context(), "").Find(p.ID).Repo("repo"); fresh.WithoutGit() || fresh.Head == "" {
+		t.Fatal(fresh)
 	}
 }

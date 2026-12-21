@@ -41,7 +41,7 @@ func (m *Model) agentLines(p *Project) []string {
 	d := m.draft
 	repo := i18n.T("Choose repository")
 	if r := p.Repo(d.Repo); r != nil && !r.Inactive {
-		repo = r.Title + " · " + r.Branch + " · " + r.Dir
+		repo = sourceLabel(*r)
 	}
 	template := d.Templates[d.Template].Name
 	if d.Template < 3 {
@@ -160,7 +160,7 @@ func (m *Model) agentKey(p *Project, k string) tea.Cmd {
 			repos := p.Active()
 			var names []string
 			for _, r := range repos {
-				names = append(names, r.Title+" · "+r.Branch+" · "+r.Dir)
+				names = append(names, sourceLabel(r))
 			}
 			m.menu(i18n.T("Choose repository"), names, func(i int) tea.Cmd { d.Repo = repos[i].ID; m.modal = nil; return nil })
 		case 2:

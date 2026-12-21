@@ -171,6 +171,11 @@ func (a App) inspect(ctx context.Context, c Catalog, only string) Catalog {
 			report := platform.Diagnose(r.Path, c.Machine.Roots)
 			dir, e := report.Resolved, report.Err
 			r.Dir = dir
+			if e == nil {
+				if info, err := os.Stat(dir); err != nil || !info.IsDir() {
+					e = errors.New(i18n.T("Repository directory unavailable"))
+				}
+			}
 			if e == nil && seen[dir] {
 				e = errors.New(i18n.T("Working tree already linked"))
 			}
@@ -186,8 +191,8 @@ func (a App) inspect(ctx context.Context, c Catalog, only string) Catalog {
 				continue
 			}
 			seen[dir] = true
-			if r.Unversioned {
-				r.State = "disabled"
+			if r.Unversioned || platform.PlainSourceDir(dir) {
+				r.Scan = Scan{Dir: dir, State: "disabled", NoGit: true}
 				continue
 			}
 			var streams []Repo

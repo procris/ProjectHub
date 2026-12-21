@@ -47,8 +47,6 @@ inventory checks; executing the TUI workflows requires separate integration test
 | / | Catalog | `search.projects` | `search projects` | --query text | none | Find projects by query | view | yes | TestRegistry |
 | F | Catalog | `filter.projects` | `filter projects` |  | none | Set stack and text filters | view | — | TestRegistry |
 | Ctrl+V | Filters | `choose.version` | `choose version` |  | filter draft | Choose a dependency version filter | view | — | TestRegistry |
-| W | Catalog | `explain.match` | `explain match` | --project id | project | Inspect why the project matched | view | — | TestRegistry |
-| O | Matches | `open.match` | `open match` | --project id | project match | Open the matching source | external | — | TestRegistry |
 | X → Enter | Catalog | `discover.projects` | `discover projects` |  | none | Review discovered projects before import | write | — | TestRegistry |
 | X → Enter | Catalog | `import.tasks` | `import tasks` |  | none | Review a Backlog.md import | write | — | TestRegistry |
 | X → Enter | Catalog | `document.permissions` | `document permissions` |  | none | Review document indexing permissions | write | — | TestRegistry |
@@ -255,8 +253,7 @@ interactive_commands.go:interactivePreview e l m r t t
 mouse.go:mouseKey ctrl+n ctrl+y esc
 navigation.go:input ! 0 1 2 3 4 5 6 7 : ? ctrl+c ctrl+c ctrl+e ctrl+p ctrl+r down end esc esc esc g home i k left left left left pgdown pgup q right right right s shift+left shift+right shift+tab shift+tab shift+w t tab up v
 portfolio.go:guided ctrl+v
-portfolio.go:why o
-project_keys.go:catalogKey / b ctrl+c e e enter f j n q r u w x
+project_keys.go:catalogKey / b ctrl+c e e enter f j n q r u x
 project_keys.go:projectKey a d e e e e e enter enter enter enter enter enter enter enter enter f h m n n n n r u
 relationships.go:relationshipKey a a b b d e enter enter f l n o o tab tab u v v
 relationships.go:linkDetail a c l t v

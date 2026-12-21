@@ -9,6 +9,7 @@ import (
 	"github.com/procris/ProjectHub/internal/command"
 	. "github.com/procris/ProjectHub/internal/domain"
 	"github.com/procris/ProjectHub/internal/gitcli"
+	"github.com/procris/ProjectHub/internal/i18n"
 	"github.com/procris/ProjectHub/internal/lease"
 	"github.com/procris/ProjectHub/internal/platform"
 	"github.com/procris/ProjectHub/internal/storage/markdown"
@@ -140,6 +141,8 @@ func (s *Supervisor) ForAttempt(ctx context.Context, ev Observation) (Job, strin
 func (s *Supervisor) ForTask(ctx context.Context, p *Project, d *Draft) (Job, string, error) {
 	if _, before, e := s.validateTask(ctx, p, d); e != nil {
 		return Job{}, "", e
+	} else if before.NoGit {
+		return Job{}, "", errors.New(i18n.T("Background jobs require a Git worktree. Use L to run in the source folder"))
 	} else if before.Head != p.Repo(d.Repo).Head {
 		return Job{}, "", blocked
 	}

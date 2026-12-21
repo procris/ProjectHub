@@ -168,6 +168,9 @@ type Repo struct {
 	Inactive             bool `yaml:",omitempty"`
 	Scan                 `yaml:"-"`
 }
+
+func (r Repo) WithoutGit() bool { return r.Unversioned || r.NoGit }
+
 type Resource struct {
 	ID, Title, Type        string
 	Path, URL, Vault, Note string `yaml:",omitempty"`
@@ -184,6 +187,7 @@ type FileChange struct {
 	Plus, Minus                              int
 }
 type Scan struct {
+	NoGit                                                         bool     `json:"-"`
 	UnstagedPaths                                                 []string `json:"-"`
 	StatusOK, Empty                                               bool     `json:"-"`
 	Conflicts                                                     int      `json:"-"`

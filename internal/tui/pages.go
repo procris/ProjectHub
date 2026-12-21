@@ -27,7 +27,7 @@ func state(r Repo) string {
 func tracked(p *Project) []Repo {
 	var a []Repo
 	for _, r := range p.DeliveryRepos() {
-		if r.Release.Enabled {
+		if r.Release.Enabled && !r.WithoutGit() {
 			a = append(a, r)
 		}
 	}

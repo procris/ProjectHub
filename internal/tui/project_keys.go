@@ -12,9 +12,6 @@ func (m *Model) catalogKey(k string) tea.Cmd {
 		return m.resume()
 	case "x":
 		return m.builtin("open catalog actions", nil)
-	case "w":
-		m.why()
-		return nil
 	case "q", "ctrl+c":
 		return m.builtin("quit", nil)
 	case "r":

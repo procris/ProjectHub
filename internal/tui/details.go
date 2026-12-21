@@ -57,7 +57,7 @@ func (m *Model) open(addr string) tea.Cmd {
 	return m.async(func() error { return platform.Open(m.ctx, addr, nil) }, func() tea.Cmd { m.modal = nil; return m.scan() })
 }
 func (m *Model) repoDetail(p *Project, r Repo) {
-	if r.Unversioned {
+	if r.WithoutGit() {
 		lines := []string{i18n.T("No Git"), r.Path, r.Dir}
 		if r.Problem != "" {
 			lines = append(lines, r.Problem)
@@ -188,7 +188,7 @@ func (m *Model) taskDetail(p *Project, t Task) {
 func (m *Model) helpDialog() {
 	lines := []string{"ProjectHub 0.8.0 · " + m.app.Home + i18n.T(" · machine ") + m.app.Machine, i18n.T("! Attention · T Theme · Esc Back · Ctrl+R Refresh"), i18n.T("↑↓ Select · Home/End · PgUp/PgDn · Enter Open"), i18n.T("Ctrl+P / : Commands"), i18n.T("Ctrl+Y Copy · Ctrl+N Native selection"), i18n.T("Ctrl+E Catalog actions · ? All commands · Tab Complete"), i18n.T("6 → K Set shortcut · Ctrl+P → F1 Shortcut help")}
 	if m.project == "" {
-		lines = append(lines, i18n.T("Shift+W Workspace tasks · V Select projects · X Batches"), i18n.T("X Actions · w Why matched? · U Resume project"), i18n.T("F Stack and text filters · J New from projects"))
+		lines = append(lines, i18n.T("Shift+W Workspace tasks · V Select projects · X Batches"), i18n.T("X Actions · U Resume project"), i18n.T("F Stack and text filters · J New from projects"))
 	}
 	if m.project == "" {
 		lines = append(lines, i18n.T("X → Discover projects · Document permissions · Import Backlog.md"))

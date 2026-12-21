@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 
 	"github.com/procris/ProjectHub/internal/domain"
-	"github.com/procris/ProjectHub/internal/gitcli"
 	"github.com/procris/ProjectHub/internal/i18n"
 	"github.com/procris/ProjectHub/internal/lease"
 	"github.com/procris/ProjectHub/internal/platform"
@@ -35,7 +34,7 @@ func (OpenCode) Interactive(ctx context.Context, dir string) (*exec.Cmd, error) 
 // BeginInteractive returns a lease the caller must release after terminal handoff.
 func (a App) BeginInteractive(ctx context.Context, p *domain.Project, r domain.Repo, executable string) (*exec.Cmd, *lease.Lease, error) {
 	changed := errors.New(i18n.T("Repository or executable changed; refresh and try again"))
-	if r.Inactive || r.Head == "" || !filepath.IsAbs(r.Dir) {
+	if r.Inactive || !filepath.IsAbs(r.Dir) || r.Head == "" && !r.WithoutGit() {
 		return nil, nil, changed
 	}
 	held, err := lease.Acquire(r.Dir)
@@ -62,9 +61,7 @@ func (a App) BeginInteractive(ctx context.Context, p *domain.Project, r domain.R
 	if err != nil || dir != r.Dir {
 		return fail(changed)
 	}
-	repo.Dir = dir
-	scan := gitcli.Inspect(ctx, *repo, r.Last, false)
-	if scan.Head == "" || scan.Branch != r.Branch {
+	if _, ok := recheckSources(ctx, r); !ok {
 		return fail(changed)
 	}
 	cmd, err := (OpenCode{}).Interactive(ctx, dir)

@@ -488,7 +488,7 @@ func (v *canvas) catalog() {
 	v.status = pair(i18n.Count(n, "project", "projects")+" · "+i18n.Count(repos, "repository", "repositories"), i18n.T("Checked ")+v.C.Checked.In(v.now.Location()).Format("15:04"), v.w)
 	report := v.report()
 	if v.query != "" {
-		v.status = f(i18n.T("Matches %d · Unresolved %d"), report.Count, report.Unknown) + " · " + i18n.T("W Why matched?")
+		v.status = f(i18n.T("Matches %d · Unresolved %d"), report.Count, report.Unknown)
 	}
 	if !report.Coverage.Complete {
 		v.status = i18n.T("Partial coverage") + " · " + v.status

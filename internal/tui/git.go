@@ -89,7 +89,7 @@ func releaseStatus(r Repo) string {
 }
 
 func repoStatus(r Repo) string {
-	if r.Unversioned {
+	if r.WithoutGit() {
 		if r.Problem != "" {
 			return r.Problem
 		}

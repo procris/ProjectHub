@@ -1,6 +1,6 @@
 # Discovery, search and return to work
 
-Use the existing catalog. **/** edits a live query, **Enter** accepts it, **Esc** cancels the edit and **W** opens evidence. From a result, Enter opens the project. **F** retains stage and Attention filters. Choose **Stack and text filters** for guided fields, comma-separated tags and **Ctrl+V** version presets. Apply with **Ctrl+S**. Clear a conflicting stage first. Invalid edits show a position and retain the last valid result until corrected or cancelled.
+Use the existing catalog. **/** edits a live query, **Enter** accepts it and **Esc** cancels the edit. From a result, Enter opens the project. **F** retains stage and Attention filters. Choose **Stack and text filters** for guided fields, comma-separated tags and **Ctrl+V** version presets. Apply with **Ctrl+S**. Clear a conflicting stage first. Invalid edits show a position and retain the last valid result until corrected or cancelled.
 
 ## Query rules
 
@@ -34,7 +34,7 @@ Default limits: four workers, depth 32, 50,000 entries per tree, 4 MiB per manif
 
 Add a local file, directory or Obsidian note resource. Under **S → Document permissions**, highlight the resource and review the resolved location and limits. **Enter** immediately toggles search access. Grant only the directory you intend to search. A vault note grants that note alone. Links and URL resources grant nothing. Permission is bound to the machine, project, resource and resolved location. Revoke using the same menu. After moving a resource, revoke the outdated grant and approve the new location. Refresh after external edits.
 
-Search covers UTF-8 `.md`, `.markdown`, `.txt` and simple text PDFs. Whitespace is folded within paragraphs or a page. **W → Enter** shows the local excerpt and locator. **O** opens the resource normally; use the displayed line or page to navigate. No snippets are saved or sent to agents. Avoid putting private text in shell history.
+Search covers UTF-8 `.md`, `.markdown`, `.txt` and simple text PDFs. Whitespace is folded within paragraphs or a page. No snippets are saved or sent to agents. Avoid putting private text in shell history.
 
 The bounded PDF reader handles explicit page objects and plain or Flate-compressed text streams with literal or hexadecimal text operands. It does not interpret actions, run OCR, decrypt documents or implement a full font engine. Object streams, custom encodings, complex layouts and unsupported filters may prevent extraction. Verify important hits in the original document.
 

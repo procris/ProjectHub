@@ -233,7 +233,7 @@ func RunInput(ctx context.Context, args []string, in io.Reader, terminal bool, o
 			}
 			var streams []any
 			for _, r := range p.Streams {
-				if r.Release.Enabled {
+				if r.Release.Enabled && !r.WithoutGit() {
 					streams = append(streams, map[string]any{"stream": r.Stream(p.ID), "state": r.State, "tip": r.Tip, "released_sha": r.Last.SHA, "released_version": r.Last.Version, "released_at": r.Last.Released, "release_id": r.Last.ID, "problem": r.Problem, "commits": r.Count, "files": r.Files})
 				}
 			}

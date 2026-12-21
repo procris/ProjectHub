@@ -60,6 +60,62 @@ func (a fakeAgent) Command(ctx context.Context, dir, mode, prompt string) (*exec
 	}
 	return cmd, nil
 }
+func TestSourceFolderAgent(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX fake OpenCode")
+	}
+	bin := t.TempDir()
+	t.Setenv("PATH", bin)
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	if err := os.WriteFile(filepath.Join(bin, "opencode"), []byte(`#!/bin/sh
+case "$1" in
+  session) echo '[]';;
+  run) read -r line; printf '%s' "$line" > result;;
+  *) exit 1;;
+esac
+`), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, explicit := range []bool{false, true} {
+		m := taskModel(t)
+		p := m.C.Find(m.project)
+		dir := t.TempDir()
+		r := Repo{ID: "main", Title: "Source", Path: dir, Unversioned: explicit}
+		if !explicit {
+			r.Ref = "refs/heads/main"
+			r.Release = Policy{Enabled: true, Target: "production", Criterion: "deploy"}
+		}
+		p.Repos = []Repo{r}
+		if err := m.app.Save(p); err != nil {
+			t.Fatal(err)
+		}
+		m.C = m.app.Scan(m.ctx, "")
+		p = m.C.Find(p.ID)
+		if len(m.C.Diagnostics) != 0 || len(p.Reasons) != 0 || len(tracked(p)) != 0 || !strings.Contains(repoStatus(p.Repos[0]), "No Git") {
+			t.Fatal(m.C.Diagnostics, p.Reasons, p.Repos)
+		}
+		press(m, "a")
+		m.draft.Mode, m.draft.Text = "run", "test task"
+		cmd := press(m, "l")
+		for range 4 {
+			if cmd == nil {
+				t.Fatal(view(m))
+			}
+			_, cmd = m.Update(cmd())
+		}
+		p = m.C.Find(p.ID)
+		if len(p.Runs) != 1 || p.Runs[0].Status != "success" || !strings.Contains(view(m), "No Git") || strings.Contains(view(m), "HEAD") {
+			t.Fatal(view(m), p.Runs)
+		}
+		if b, err := os.ReadFile(filepath.Join(dir, "result")); err != nil || string(b) != "test task" {
+			t.Fatal(string(b), err)
+		}
+		if _, err := os.Lstat(filepath.Join(dir, ".git")); !os.IsNotExist(err) {
+			t.Fatal("unexpected Git initialization", err)
+		}
+	}
+}
+
 func TestAgentReturn(t *testing.T) {
 	bin := t.TempDir()
 	name := "opencode"

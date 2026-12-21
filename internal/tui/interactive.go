@@ -45,8 +45,16 @@ func (m *Model) agentChooser(p *Project) {
 	})
 }
 
+func sourceLabel(r Repo) string {
+	branch := r.Branch
+	if r.WithoutGit() {
+		branch = i18n.T("No Git")
+	}
+	return r.Title + " · " + branch + " · " + r.Dir
+}
+
 func interactiveProblem(r Repo) string {
-	if !filepath.IsAbs(r.Dir) || r.Head == "" {
+	if !filepath.IsAbs(r.Dir) || r.Head == "" && (!r.WithoutGit() || r.Problem != "") {
 		if r.Problem != "" {
 			return r.Problem
 		}
@@ -71,7 +79,7 @@ func (m *Model) interactiveRepos(p *Project) tea.Cmd {
 	default:
 		var rows []string
 		for _, r := range repos {
-			row := r.Title + " · " + r.Branch + " · " + r.Dir
+			row := sourceLabel(r)
 			if problem := interactiveProblem(r); problem != "" {
 				row = r.Title + " · " + problem
 			}

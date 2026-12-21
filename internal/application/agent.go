@@ -9,6 +9,7 @@ import (
 	"github.com/procris/ProjectHub/internal/platform"
 	"github.com/procris/ProjectHub/internal/storage/markdown"
 	"github.com/procris/ProjectHub/internal/terminal"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -106,12 +107,23 @@ func (a *Coordinator) validateTask(ctx context.Context, p *Project, d *Draft) (s
 			return "", Scan{}, bad
 		}
 	}
-	before := gitcli.Inspect(ctx, *r, r.Last, false)
-	if before.Head == "" || before.Branch != r.Branch {
+	before, ok := recheckSources(ctx, *r)
+	if !ok {
 		return "", Scan{}, bad
 	}
 	return dir, before, nil
 }
+
+func recheckSources(ctx context.Context, r Repo) (Scan, bool) {
+	if r.WithoutGit() {
+		info, err := os.Stat(r.Dir)
+		ok := r.Problem == "" && err == nil && info.IsDir() && (r.Unversioned || platform.PlainSourceDir(r.Dir))
+		return Scan{Dir: r.Dir, NoGit: true, Dirty: -1}, ok
+	}
+	before := gitcli.Inspect(ctx, r, r.Last, false)
+	return before, before.Head != "" && before.Branch == r.Branch
+}
+
 func (a App) FinishRun(ctx context.Context, r Repo, run AgentRun, cmd *exec.Cmd, err error, cancelled bool) (AgentRun, error) {
 	run.End = time.Now().UTC()
 	if cmd.ProcessState != nil {
@@ -130,11 +142,13 @@ func (a App) FinishRun(ctx context.Context, r Repo, run AgentRun, cmd *exec.Cmd,
 	default:
 		run.Status = "success"
 	}
-	after := gitcli.Inspect(ctx, r, r.Last, false)
-	run.After = after.Head
-	run.DirtyAfter = after.Dirty
-	if after.Head == "" {
-		run.DirtyAfter = -1
+	run.DirtyAfter = -1
+	if !r.WithoutGit() {
+		after := gitcli.Inspect(ctx, r, r.Last, false)
+		run.After = after.Head
+		if after.Head != "" {
+			run.DirtyAfter = after.Dirty
+		}
 	}
 	e := a.Save(&run)
 	return run, e

@@ -54,6 +54,9 @@ func (c *Coordinator) Snapshot(ctx context.Context, id string) (*Project, Catalo
 			return nil, cat, errors.New("INVALID_ROOT")
 		}
 		seen[dir] = true
+		if platform.PlainSourceDir(dir) {
+			continue
+		}
 		r.Dir = dir
 		p.Streams = append(p.Streams, inspectStreams(ctx, p, r)...)
 	}

@@ -109,7 +109,7 @@ func (m *Model) repoForm(p *Project, r Repo, create bool) {
 		r.Title = s[0]
 		r.Path = s[1]
 		r.Ref = s[2]
-		r.Unversioned = r.Unversioned && r.Ref == ""
+		r.Unversioned = r.Ref == "" && (create || r.WithoutGit())
 		for _, item := range q.Active() {
 			if item.ID != r.ID && item.Path == r.Path {
 				return m.bad(errors.New(i18n.T("Path already linked")))
@@ -131,7 +131,7 @@ func (m *Model) repoForm(p *Project, r Repo, create bool) {
 		return i >= 4 && (d.fields[3].input.Value() != "on" || i < 6 && len(r.Components) > 0)
 	}
 	d.hint = i18n.T("On compares releases · Off keeps history · Unknown: record a baseline with 2 → R")
-	if r.Unversioned {
+	if create || r.WithoutGit() {
 		d.hint = i18n.T("Leave the branch blank for a folder without Git")
 	}
 }

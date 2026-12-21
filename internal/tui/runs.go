@@ -29,7 +29,7 @@ func (m *Model) reviewLaunch(p *Project) tea.Cmd {
 		return m.copyDraft(clipboard.WriteAll)
 	}
 	r := p.Repo(d.Repo)
-	if r == nil || r.Inactive || r.Dir == "" || r.Head == "" {
+	if r == nil || r.Inactive || interactiveProblem(*r) != "" {
 		return m.notify(i18n.T("Repository unavailable; preview and copy only"))
 	}
 	if m.agent == nil {
@@ -110,7 +110,9 @@ func (m *Model) showRun(p *Project, r AgentRun, offer bool) {
 	lines := []string{runStatus(r) + " · " + modeName(r.Mode), r.ID, r.Task + " · " + r.Repo, r.Start.Local().Format(time.RFC3339)}
 	if !r.End.IsZero() {
 		lines = append(lines, r.End.Local().Format(time.RFC3339))
-		if r.DirtyAfter < 0 {
+		if r.DirtyBefore < 0 && r.Before == "" {
+			lines = append(lines, i18n.T("No Git"))
+		} else if r.DirtyAfter < 0 {
 			lines = append(lines, i18n.T("Working tree unavailable after exit"))
 		} else {
 			lines = append(lines, "HEAD "+r.Before+" → "+r.After, f(i18n.T("Observed working tree changes: %d → %d files"), r.DirtyBefore, r.DirtyAfter))

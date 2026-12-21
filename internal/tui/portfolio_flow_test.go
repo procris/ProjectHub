@@ -68,7 +68,7 @@ func TestPortfolioFlow(t *testing.T) {
 	m := New(app.Load())
 	m.app = app
 	size(m, 80, 24)
-	press(m, "x", "down", "down", "down", "down", "enter")
+	press(m, "x", "down", "down", "down", "enter")
 	scan := press(m, "ctrl+s")
 	press(m, "esc")
 	m.Update(scan())
@@ -108,11 +108,6 @@ func TestPortfolioFlow(t *testing.T) {
 	if report.Count != 1 || Seal(report) != Seal(m.report()) || report.Results[0].Repos[0] != "backend" {
 		t.Fatal(report, m.report())
 	}
-	press(m, "w", "enter")
-	if !strings.Contains(view(m), "pom.xml") {
-		t.Fatal(view(m))
-	}
-	press(m, "esc", "esc")
 	if !bytes.Contains(call(0, "resume", "--project", "shop", "--json"), []byte(task.ID)) {
 		t.Fatal("task")
 	}

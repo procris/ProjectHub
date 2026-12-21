@@ -33,6 +33,32 @@ var repairs = map[string]string{
 	"resolution-error": "Check the repository path and links",
 }
 
+// PlainSourceDir requires a real directory outside a Git working tree.
+// Broken .git links, bare repositories and unreadable markers need diagnostics.
+func PlainSourceDir(dir string) bool {
+	if !filepath.IsAbs(dir) {
+		return false
+	}
+	info, err := os.Stat(dir)
+	if err != nil || !info.IsDir() {
+		return false
+	}
+	for root := dir; ; root = filepath.Dir(root) {
+		if _, err := os.Lstat(filepath.Join(root, ".git")); !os.IsNotExist(err) {
+			return false
+		}
+		if root == filepath.Dir(root) {
+			break
+		}
+	}
+	if _, err := os.Lstat(filepath.Join(dir, "HEAD")); !os.IsNotExist(err) {
+		if _, err := os.Lstat(filepath.Join(dir, "objects")); !os.IsNotExist(err) {
+			return false
+		}
+	}
+	return true
+}
+
 // Diagnose performs the same resolution as Resolve, without changing the input.
 func Diagnose(path string, roots map[string]string) PathReport {
 	r := PathReport{Raw: path}

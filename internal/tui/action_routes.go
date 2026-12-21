@@ -219,15 +219,6 @@ func (m *Model) route(a actions.Action, args map[string]string, p *Project) tea.
 		}
 	case "filter projects", "choose version":
 		m.filterDialog(false)
-	case "explain match", "open match":
-		i := slices.IndexFunc(m.visible(), func(q *Project) bool { return q.ID == p.ID })
-		if i < 0 {
-			return m.notify(i18n.T("Project unavailable"))
-		}
-		old := m.row
-		m.row = i
-		m.why()
-		m.row = old
 	case "discover projects", "group projects", "exclude candidate":
 		m.discoveryForm()
 	case "import tasks", "add mapping":
