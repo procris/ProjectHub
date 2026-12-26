@@ -213,10 +213,19 @@ func (m *Model) newPlan(p *Project) {
 	}
 	items := func(target string) string {
 		var keys []string
+		var candidates []string
 		for _, r := range tracked(p) {
-			if r.Release.Target == target && r.Pending() {
-				keys = append(keys, r.Stream(p.ID).Key())
+			if r.Release.Target != target {
+				continue
 			}
+			key := r.Stream(p.ID).Key()
+			candidates = append(candidates, key)
+			if r.Pending() {
+				keys = append(keys, key)
+			}
+		}
+		if len(candidates) == 1 {
+			return candidates[0]
 		}
 		return strings.Join(keys, ",")
 	}

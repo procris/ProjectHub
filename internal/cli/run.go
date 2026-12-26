@@ -43,7 +43,7 @@ release verify|confirm --campaign ID --report ID [--verifier COMMAND] [--release
 release rollback --project ID --release ID --sha SHA --version VERSION --released-at RFC3339 --reason TEXT
 job list|show|cancel|cleanup [--project ID] [--job ID] [--json]
 release history --project ID [--repo ID] [--json]
-release record --project ID --repo ID --target TARGET --version VERSION --sha SHA --released-at RFC3339 [--evidence URL] [--comment TEXT] --confirm
+release record --project ID [--repo ID] --target TARGET --version VERSION --sha SHA --released-at RFC3339 [--evidence URL] [--comment TEXT] --confirm
 release void --project ID --id RELEASE_ID --reason TEXT --confirm
 ` + i18n.T("check: 0 clean, 1 needs attention, 2 error.")
 }
@@ -317,6 +317,9 @@ func RunInput(ctx context.Context, args []string, in io.Reader, terminal bool, o
 		}
 	}
 	if ev.Kind == "release" {
+		if repos := p.Active(); ev.Repo == "" && len(repos) == 1 {
+			ev.Repo = repos[0].ID
+		}
 		ev.Body = comment
 		ev.Released, e = time.Parse(time.RFC3339, date)
 		if e != nil {

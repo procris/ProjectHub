@@ -18,7 +18,8 @@ import (
 var semver = regexp.MustCompile(`^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`)
 var badVersion = errors.New("UNRESOLVED_VERSION")
 
-func patch(value string) (string, error) {
+// NextPatch increments the patch component of a numeric major.minor.patch version.
+func NextPatch(value string) (string, error) {
 	m := semver.FindStringSubmatch(value)
 	if m == nil {
 		return "", badVersion
@@ -237,7 +238,7 @@ func computeVersions(t *Participant, v VersionPolicy, read func(string, string) 
 		}
 		if i == 0 && v.Adapter != "external" {
 			t.Current = spans[0].value
-			t.Next, e = patch(t.Current)
+			t.Next, e = NextPatch(t.Current)
 			if e != nil {
 				return e
 			}

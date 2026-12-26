@@ -139,7 +139,7 @@ See the [command guide](docs/commands.md) for Markdown definitions, per-reposito
 Open **! Attention** to see unstaged paths in a local changes warning. Press **Enter** for the full scrollable list in repository details. Keyboard hints use a contrasting color in both color themes; `NO_COLOR` keeps plain text.
 
 1. Open a project, press 2 and select a repository.
-2. Press R and select a configured target for the repository and component. Ctrl+R refreshes the available release streams. Enter the version, SHA and release time. Ctrl+G inserts the tracked branch tip. The HTTP(S) link is optional for manual releases. Ctrl+S opens review with Back selected. Press Tab, Enter to confirm.
+2. Press R. ProjectHub selects the only available repository and component automatically. Choose a target if there are several. Ctrl+R refreshes the available release streams. The version field suggests the next patch after the last non-voided release for the same repository, component, target and criterion (`0.3.1` → `0.3.2`, `v1.2.9` → `v1.2.10`). For a first release or a different version format, enter the version manually. Check or edit the version, SHA and release time. Ctrl+G inserts the tracked branch tip. The HTTP(S) link is optional for manual releases. Ctrl+S opens review with Back selected. Press Tab, Enter to confirm.
 3. H opens release history. Press V on a mistaken record, enter a reason and confirm. This appends a `release_void` event. For an actual rollback, record a new release with the deployed SHA.
 
 For a desktop build, edit the repository in Overview (**g 1 → E**). For a repository without components, set a target such as `desktop` and choose `package` as the criterion. For component-based repositories, configure the component's targets in `project.md`.
@@ -152,7 +152,7 @@ By default comparison includes all tracked files. Working tree changes appear se
 
 See [Release plans and recovery](docs/releases.md) for a two-repository walkthrough, evidence formats, migration, worktree safety and Linux background workers. Manual recording remains available without a plan. The module is now `github.com/procris/ProjectHub`; the binary is still `phub`. Existing Markdown and schema-1 command journals need no conversion.
 
-On **2**, use **U** Status, **P** Plans, **J** Jobs, **E** Target and **N** New plan. In Plans or Jobs, **Enter** opens details and **A** opens actions. **C** opens the selected item's command. **R**, **H** and history **V** retain their release functions. **S → Notifications** configures optional desktop alerts. `phub check --notify` shares their local deduplication history. Desktop delivery defaults to off.
+On **2**, use **U** Status, **P** Plans, **J** Jobs, **E** Target and **N** New plan. New plans prefill the sole repository/component for the selected target even when no changes are pending. With `phub release record`, you can omit `--repo` if the project has one active repository. In Plans or Jobs, **Enter** opens details and **A** opens actions. **C** opens the selected item's command. **R**, **H** and history **V** retain their release functions. **S → Notifications** configures optional desktop alerts. `phub check --notify` shares their local deduplication history. Desktop delivery defaults to off.
 
 Choosing a different configured target in a new plan resets the item list to the pending streams for that target.
 

@@ -283,7 +283,7 @@ func (m *Model) route(a actions.Action, args map[string]string, p *Project) tea.
 			rows = append(rows, r)
 			names = append(names, r.Title+" · "+key)
 		}
-		if len(rows) == 1 {
+		if singleReleaseComponent(rows) {
 			m.release(p, rows[0])
 		} else {
 			m.menu(i18n.T("Choose release stream"), names, func(i int) tea.Cmd { m.release(p, rows[i]); return nil })

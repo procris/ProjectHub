@@ -62,7 +62,7 @@ func TestH07RecordedStreamsSurviveBrokenBinding(t *testing.T) {
 	p.Repos[0].Components = []Component{{ID: "default", Targets: []Target{{ID: "production", Criterion: "deploy"}, {ID: "staging", Criterion: "deploy"}}}}
 	mustOK(t, a.Save(p))
 	for _, target := range []string{"production", "staging"} {
-		run(t, a, 0, "release", "record", "--project", "test", "--repo", "web", "--target", target, "--version", "v1", "--sha", sha, "--released-at", time.Now().UTC().Format(time.RFC3339), "--confirm")
+		run(t, a, 0, "release", "record", "--project", "test", "--target", target, "--version", "v1", "--sha", sha, "--released-at", time.Now().UTC().Format(time.RFC3339), "--confirm")
 	}
 	ledger := func() map[string][32]byte {
 		out := map[string][32]byte{}

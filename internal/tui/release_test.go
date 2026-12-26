@@ -115,6 +115,59 @@ func TestH01ManualReleaseNoLstat(t *testing.T) {
 	}
 }
 
+func TestReleaseDefaults(t *testing.T) {
+	m, _ := releaseFixture(t)
+	m.modal.fields[1].input.SetValue("0.3.1")
+	releaseReview(t, m)
+	releaseConfirm(t, m)
+	m.C = m.app.Scan(t.Context(), "")
+	press(m, "r")
+	d := m.modal
+	if d == nil || d.kind != "form" || d.idx != 1 || d.values()[1] != "0.3.2" || d.dirty() {
+		t.Fatal(view(m))
+	}
+	d.fields[1].input.SetValue("0.4.0")
+	m.Update(press(m, "ctrl+r")())
+	if m.modal != d || d.values()[1] != "0.4.0" {
+		t.Fatal(view(m))
+	}
+	p := m.C.Find(m.project)
+	m.newPlan(p)
+	if got, want := m.modal.values()[1], p.Repos[0].ID+"/default"; got != want {
+		t.Fatal(got, want)
+	}
+}
+
+func TestReleaseVersionPerTarget(t *testing.T) {
+	c := withPendingRepo(testCatalog(1))
+	p := c.Projects[0]
+	first := p.Repos[0]
+	first.Release.Target, first.Last.Version = "prod", "v2.1.9"
+	other := first
+	other.Release.Target, other.Last.Version = "test", "1.0.0"
+	p.Streams = []Repo{first, other}
+	m := formsModel(t, c)
+	m.release(p, first)
+	if got := m.modal.values()[1]; got != "v2.1.10" {
+		t.Fatal(got)
+	}
+	press(m, "right")
+	if got := m.modal.values()[1]; got != "1.0.1" {
+		t.Fatal(got)
+	}
+	m.modal.fields[1].input.SetValue("custom")
+	press(m, "right")
+	if got := m.modal.values()[1]; got != "custom" {
+		t.Fatal(got)
+	}
+	for _, v := range []string{"", "release-42", "1.2.3-beta"} {
+		first.Last.Version = v
+		if got := releaseVersion(first); got != "" {
+			t.Fatal(v, got)
+		}
+	}
+}
+
 func TestDesktopReleaseWithoutLink(t *testing.T) {
 	m, _ := releaseFixture(t)
 	q := clone(m.C.Find(m.project))
@@ -123,7 +176,6 @@ func TestDesktopReleaseWithoutLink(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.Update(press(m, "ctrl+r")())
-	press(m, "enter")
 	d := m.modal
 	if opts := d.fields[0].options; len(opts) != 1 || opts[0].id != "сборка" {
 		t.Fatal(view(m))
@@ -172,7 +224,6 @@ func TestReleaseTargetSwitch(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.Update(press(m, "ctrl+r")())
-	press(m, "enter")
 	d := m.modal
 	if len(d.fields[0].options) != 3 {
 		t.Fatal(view(m))
@@ -228,7 +279,6 @@ func TestH06ReleaseDriftAndReselection(t *testing.T) {
 		t.Fatal("stale confirmation accepted")
 	}
 	m.Update(press(m, "ctrl+r")())
-	press(m, "enter")
 	if m.modal != d || !slices.Equal(want, d.values()) {
 		t.Fatal("stream reselection lost draft")
 	}

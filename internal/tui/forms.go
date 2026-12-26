@@ -284,7 +284,7 @@ func (m *Model) statusDialog(p *Project, t Task) {
 func (m *Model) release(p *Project, r Repo) {
 	session := &releaseSession{Model: m, project: p, repo: r}
 	doc := markdown.Fresh("release")
-	m.form(i18n.T("Release · ")+r.Title+" · "+r.Release.Criterion, []string{i18n.T("Target"), i18n.T("Version / build"), i18n.T("Released SHA · Ctrl+G for branch tip"), i18n.T("Release time RFC3339"), i18n.T("HTTP(S) link (optional)"), "*" + i18n.T("Comment")}, []string{releaseTarget(r), "", "", m.stamp().Format(time.RFC3339), "", ""}, func(s []string) tea.Cmd {
+	m.form(i18n.T("Release · ")+r.Title+" · "+r.Release.Criterion, []string{i18n.T("Target"), i18n.T("Version / build"), i18n.T("Released SHA · Ctrl+G for branch tip"), i18n.T("Release time RFC3339"), i18n.T("HTTP(S) link (optional)"), "*" + i18n.T("Comment")}, []string{releaseTarget(r), releaseVersion(r), "", m.stamp().Format(time.RFC3339), "", ""}, func(s []string) tea.Cmd {
 		at, e := time.Parse(time.RFC3339, s[3])
 		if e != nil {
 			return m.bad(e)
@@ -317,6 +317,9 @@ func (m *Model) release(p *Project, r Repo) {
 	d.review = true
 	session.draft = d
 	session.describeDraft()
+	if len(d.fields[0].options) == 1 {
+		d.focus(1)
+	}
 	d.actions["ctrl+g"] = func() tea.Cmd {
 		if !SHA(session.repo.Tip) {
 			return m.bad(errors.New(i18n.T("Branch tip unavailable · Ctrl+D Diagnose")))

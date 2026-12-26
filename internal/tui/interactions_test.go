@@ -359,7 +359,7 @@ func TestRecordFromTUI(t *testing.T) {
 	if m.modal != nil || len(a.Load().Find("p").Events) != 0 {
 		t.Fatal("отмена")
 	}
-	apply(press(m, "r", "tab", "1.2", "ctrl+g", "ctrl+s"))
+	apply(press(m, "r", "1.2", "ctrl+g", "ctrl+s"))
 	if !strings.Contains(view(m), sha) || m.modal.kind != "confirm" || !strings.Contains(view(m), "Recording this release does not deploy anything") {
 		t.Fatal(view(m))
 	}
@@ -376,7 +376,7 @@ func TestRecordFromTUI(t *testing.T) {
 	apply(press(m, "ctrl+s"))
 	apply(press(m, "tab", "enter"))
 	q := a.Load().Find("p")
-	if len(q.Events) != 1 || q.Events[0].SHA != sha {
+	if len(q.Events) != 1 || q.Events[0].SHA != sha || q.Events[0].Version != "1.2" || q.Events[0].Repo != "web" {
 		t.Fatal(q.Events)
 	}
 	m.Update(snapshot{m.generation, a.Scan(ctx, "")})

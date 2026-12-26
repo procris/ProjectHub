@@ -2,9 +2,11 @@ package tui
 
 import (
 	"errors"
+	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/procris/ProjectHub/internal/command"
 	. "github.com/procris/ProjectHub/internal/domain"
 	"github.com/procris/ProjectHub/internal/i18n"
 	"github.com/procris/ProjectHub/internal/platform"
@@ -22,6 +24,29 @@ type releaseSession struct {
 	project *Project
 	repo    Repo
 	draft   *dialog
+}
+
+func releaseVersion(r Repo) string {
+	version := strings.TrimSpace(r.Last.Version)
+	numeric := strings.TrimPrefix(version, "v")
+	next, err := command.NextPatch(numeric)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSuffix(version, numeric) + next
+}
+
+func (s *releaseSession) chooseStream(r Repo) {
+	d := s.draft
+	version := &d.fields[1]
+	if version.input.Value() == version.baseline {
+		version.initial = releaseVersion(r)
+		version.input.SetValue(version.initial)
+		version.baseline = version.input.Value()
+	}
+	s.repo, s.modal = r, d
+	d.err = ""
+	s.describeDraft()
 }
 
 func releaseTarget(r Repo) string {
@@ -58,9 +83,7 @@ func (s *releaseSession) describeDraft() {
 	}
 	d.changed = func(i int) tea.Cmd {
 		if i == 0 {
-			s.repo = streams[field.input.Value()]
-			d.err = ""
-			s.describeDraft()
+			s.chooseStream(streams[field.input.Value()])
 		}
 		return nil
 	}
@@ -117,20 +140,41 @@ func (s *releaseSession) refresh(prepare func(*Project, map[string]string) error
 	})
 }
 
+// Targets for one repository/component are already selectable in the form.
+func singleReleaseComponent(rows []Repo) bool {
+	if len(rows) == 0 {
+		return false
+	}
+	for _, row := range rows[1:] {
+		if row.ID != rows[0].ID || DefaultComponent(row.Component.ID) != DefaultComponent(rows[0].Component.ID) {
+			return false
+		}
+	}
+	return true
+}
+
 func (s *releaseSession) selectStream() tea.Cmd {
 	rows := tracked(s.project)
 	if len(rows) == 0 {
 		return s.bad(errors.New(i18n.T("Tracking off · Ctrl+D → E Edit repository")))
+	}
+	if singleReleaseComponent(rows) {
+		selected := rows[0]
+		for _, row := range rows {
+			if row.Stream(s.project.ID) == s.repo.Stream(s.project.ID) {
+				selected = row
+				break
+			}
+		}
+		s.chooseStream(selected)
+		return nil
 	}
 	var labels []string
 	for _, r := range rows {
 		labels = append(labels, r.Title+" · "+r.Component.ID+" · "+r.Release.Target+" · "+r.Release.Criterion+" · "+r.Ref+" · "+r.ID)
 	}
 	s.menu(i18n.T("Select release stream"), labels, func(i int) tea.Cmd {
-		r := rows[i]
-		s.repo, s.modal = r, s.draft
-		s.draft.err = ""
-		s.describeDraft()
+		s.chooseStream(rows[i])
 		return nil
 	})
 	s.modal.prev = s.draft
