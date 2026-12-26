@@ -155,7 +155,27 @@ func TestMixedCommandHistory(t *testing.T) {
 	if len(seen) != 4 {
 		t.Fatal(p.Reasons)
 	}
-	// Simulate a command deleted by an older version, leaving both failed runs.
+	id := p.Commands[0].ID
+	m.attention()
+	for i, reason := range reasons(m.C) {
+		if reason.Facts["run_id"] == id {
+			m.modal.idx = i
+		}
+	}
+	m.Update(tea.KeyPressMsg{Code: tea.KeyDelete})
+	if m.modal.kind != "confirm" {
+		t.Fatal(view(m))
+	}
+	press(m, "tab")
+	m.Update(m.dialogKey("enter", nil)())
+	p = m.app.Scan(t.Context(), "").Find(p.ID)
+	if len(p.Commands) != 1 || p.Commands[0].ID == id || len(p.HiddenReasons) != 0 || len(p.Reasons) != 3 {
+		t.Fatal(p.Commands, p.Reasons, view(m))
+	}
+	if _, err := os.Stat(filepath.Join(m.app.Home, "runs", id)); !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	// Simulate a command deleted by an older version, leaving the other failed run.
 	if err := os.Remove(filepath.Join(m.app.Home, "commands", "fail.md")); err != nil {
 		t.Fatal(err)
 	}

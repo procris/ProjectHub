@@ -58,30 +58,31 @@ type Meta struct {
 	Updated time.Time `yaml:"updated_at"`
 }
 type Project struct {
-	Batches      []BatchView      `yaml:"-" json:"-"`
-	Endpoints    []Environment    `yaml:"-" json:"-"`
-	Starters     []Starter        `yaml:"-" json:"-"`
-	Uses, UsedBy []*Relationship  `yaml:"-" json:"-"`
-	LinkProblems []string         `yaml:"-" json:"-"`
-	Campaigns    []CampaignView   `yaml:"-"`
-	Jobs         []Job            `yaml:"-"`
-	Streams      []Repo           `yaml:"-"`
-	Commands     []CommandSummary `yaml:"-"`
-	Runs         []AgentRun       `yaml:"-"`
-	Decisions    []Decision       `yaml:"-"`
-	Origin       string           `yaml:"origin,omitempty"`
-	Meta         `yaml:",inline"`
-	Stage        string
-	Tags         []string
-	Next         string `yaml:"next_step"`
-	Repos        []Repo `yaml:"repositories"`
-	Resources    []Resource
-	Tasks        []Task    `yaml:"-"`
-	Changes      []Change  `yaml:"-"`
-	Events       []Event   `yaml:"-"`
-	Reasons      []Reason  `yaml:"-"`
-	Activity     time.Time `yaml:"-"`
-	Invalid      bool      `yaml:"-"`
+	Batches       []BatchView      `yaml:"-" json:"-"`
+	Endpoints     []Environment    `yaml:"-" json:"-"`
+	Starters      []Starter        `yaml:"-" json:"-"`
+	Uses, UsedBy  []*Relationship  `yaml:"-" json:"-"`
+	LinkProblems  []string         `yaml:"-" json:"-"`
+	Campaigns     []CampaignView   `yaml:"-"`
+	Jobs          []Job            `yaml:"-"`
+	Streams       []Repo           `yaml:"-"`
+	Commands      []CommandSummary `yaml:"-"`
+	Runs          []AgentRun       `yaml:"-"`
+	Decisions     []Decision       `yaml:"-"`
+	Origin        string           `yaml:"origin,omitempty"`
+	Meta          `yaml:",inline"`
+	Stage         string
+	Tags          []string
+	Next          string `yaml:"next_step"`
+	Repos         []Repo `yaml:"repositories"`
+	Resources     []Resource
+	Tasks         []Task    `yaml:"-"`
+	Changes       []Change  `yaml:"-"`
+	Events        []Event   `yaml:"-"`
+	Reasons       []Reason  `yaml:"-"`
+	HiddenReasons []Reason  `yaml:"-" json:"-"`
+	Activity      time.Time `yaml:"-"`
+	Invalid       bool      `yaml:"-"`
 }
 type AgentRun struct {
 	Doc                `yaml:",inline"`
@@ -187,6 +188,7 @@ type FileChange struct {
 	Plus, Minus                              int
 }
 type Scan struct {
+	WorktreeKey                                                   string   `json:"-"`
 	NoGit                                                         bool     `json:"-"`
 	UnstagedPaths                                                 []string `json:"-"`
 	StatusOK, Empty                                               bool     `json:"-"`
@@ -223,6 +225,7 @@ type Event struct {
 	Reason      string    `yaml:",omitempty" json:"reason,omitempty"`
 }
 type Reason struct {
+	Revision string         `json:"-"`
 	Task     string         `json:"task_id,omitempty"`
 	Code     string         `json:"code"`
 	Severity string         `json:"severity"`
@@ -235,9 +238,11 @@ type Reason struct {
 	Short    string         `json:"short"`
 }
 type Catalog struct {
-	WorkspaceReasons []Reason `json:"-"`
-	Comparisons      int
-	Inbox            []Idea
+	Warnings               WarningPreferences `json:"-"`
+	HiddenWorkspaceReasons []Reason           `json:"-"`
+	WorkspaceReasons       []Reason           `json:"-"`
+	Comparisons            int
+	Inbox                  []Idea
 	Workspace
 	Machine     Machine
 	Projects    []*Project
@@ -393,6 +398,7 @@ func (p *Project) Explain() {
 		if r.Dirty > 0 && !dirty[r.ID] {
 			dirty[r.ID] = true
 			add("WORKTREE_DIRTY", "~ "+i18n.Count(r.Dirty, "changed file", "changed files"), fmt.Sprintf(i18n.T("%s: local changes outside HEAD · staged %d, unstaged %d, untracked %d"), r.Title, r.Staged, r.Unstaged, r.Untracked), i18n.T("Check the working tree"))
+			p.Reasons[len(p.Reasons)-1].Revision = r.WorktreeKey
 		}
 	}
 	for _, d := range p.Docs() {

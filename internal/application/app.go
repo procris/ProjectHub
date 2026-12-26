@@ -124,7 +124,7 @@ func (a App) inspect(ctx context.Context, c Catalog, only string) Catalog {
 					p.Batches = append(p.Batches, v)
 				}
 				if it.State == "failed" || it.State == "uncertain" || it.State == "running" || it.State == "review" || it.Status == "missing" {
-					c.WorkspaceReasons = append(c.WorkspaceReasons, Reason{Project: it.Project, Code: "BATCH_REVIEW", Severity: "warning", Message: v.ID + " · " + it.Project + " · " + it.State, Short: i18n.T("Batches"), Action: i18n.T("Review"), Facts: map[string]any{"batch_id": v.ID}})
+					c.WorkspaceReasons = append(c.WorkspaceReasons, Reason{Revision: Seal(it), Project: it.Project, Code: "BATCH_REVIEW", Severity: "warning", Message: v.ID + " · " + it.Project + " · " + it.State, Short: i18n.T("Batches"), Action: i18n.T("Review"), Facts: map[string]any{"batch_id": v.ID}})
 				}
 			}
 		}
@@ -263,6 +263,7 @@ func (a App) inspect(ctx context.Context, c Catalog, only string) Catalog {
 		}
 	}
 	a.observeLinks(ctx, &c, index)
+	c.ApplyWarningPreferences()
 	slices.SortStableFunc(c.Projects, func(x, y *Project) int {
 		if !x.Activity.Equal(y.Activity) {
 			return y.Activity.Compare(x.Activity)

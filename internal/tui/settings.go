@@ -203,6 +203,7 @@ func (m *Model) applySettings(app application.App) tea.Cmd {
 		p.Explain()
 		p.Reminders(m.now)
 		p.CommandReasons()
+		p.Reasons, p.HiddenReasons = m.C.Warnings.Split(p.Reasons)
 	}
 	if old.RefreshSeconds != app.Config.RefreshSeconds {
 		return tea.Batch(m.timer(), m.scan())

@@ -32,6 +32,24 @@ func TestGitStatusPaths(t *testing.T) {
 	}
 }
 
+func TestHiddenWorktreeWarning(t *testing.T) {
+	scan := func(path string) Reason {
+		r := Repo{ID: "repo"}
+		status("? "+path+"\x00", &r.Scan)
+		p := Project{Repos: []Repo{r}}
+		p.Explain()
+		if len(p.Reasons) != 1 || p.Reasons[0].Code != "WORKTREE_DIRTY" {
+			t.Fatal(p.Reasons)
+		}
+		return p.Reasons[0]
+	}
+	w := WarningPreferences{Hidden: []string{scan("файл A").WarningKey()}}
+	visible, hidden := w.Split([]Reason{scan("файл A"), scan("файл B")})
+	if len(visible) != 1 || len(hidden) != 1 || visible[0].WarningKey() != scan("файл B").WarningKey() {
+		t.Fatal(visible, hidden)
+	}
+}
+
 func TestGitStatusIndependent(t *testing.T) {
 	dir := t.TempDir()
 	const fake = `#!/bin/sh

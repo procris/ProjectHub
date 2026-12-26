@@ -114,6 +114,12 @@ func (s Store) Load() Catalog {
 		return c
 	}
 	machine := "machines/" + s.Machine + ".md"
+	warnings := "warnings/" + s.Machine + ".md"
+	c.Warnings.Doc = Doc{Schema: 1, ID: s.Machine, Kind: "warning_preferences"}
+	if err := read(root, warnings, s.Machine, &c.Warnings.Doc, &c.Warnings); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		diag(warnings, err)
+		c.Warnings = WarningPreferences{}
+	}
 	if e = read(root, machine, s.Machine, &c.Machine.Doc, &c.Machine); e != nil && !errors.Is(e, fs.ErrNotExist) {
 		diag(machine, e)
 		c.Machine = Machine{}
@@ -575,6 +581,10 @@ func (s Store) Save(value any) error {
 			return write(root, "inbox/"+v.ID+".md", v.Doc, v)
 		case *Settings:
 			return write(root, "settings.md", v.Doc, v)
+		case *WarningPreferences:
+			if v.ID == s.Machine {
+				return write(root, "warnings/"+v.ID+".md", v.Doc, v)
+			}
 		case *Machine:
 			if v.ID == s.Machine {
 				return write(root, "machines/"+v.ID+".md", v.Doc, v)

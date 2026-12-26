@@ -364,7 +364,7 @@ func (c *Coordinator) Join(p *Project) []string {
 	}
 	for _, j := range p.Jobs {
 		if j.State == "failed" || j.State == "unknown" {
-			p.Reasons = append(p.Reasons, Reason{Project: p.ID, Repo: j.Repo, Code: "JOB_ATTENTION", Severity: "warning", Short: j.State + " " + Short(j.ID), Message: j.ID + " · " + j.State, Action: i18n.T("Inspect job"), Facts: map[string]any{"job_id": j.ID, "tip": j.SHA}})
+			p.Reasons = append(p.Reasons, Reason{Revision: j.State, Project: p.ID, Repo: j.Repo, Code: "JOB_ATTENTION", Severity: "warning", Short: j.State + " " + Short(j.ID), Message: j.ID + " · " + j.State, Action: i18n.T("Inspect job"), Facts: map[string]any{"job_id": j.ID, "tip": j.SHA}})
 		}
 	}
 	return l.Problems

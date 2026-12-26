@@ -25,6 +25,7 @@ type CommandPolicy struct {
 	Extra    map[string]any `yaml:",inline" json:"-"`
 }
 type CommandSummary struct {
+	FailureRevision                                       string            `json:"-"`
 	Transfers                                             map[string]string `json:"-"`
 	ID, Title, Project, State, Code, Repo, Step, Evidence string
 	At                                                    time.Time
@@ -40,6 +41,14 @@ func (p *Project) CommandReasons() {
 		if code == "" {
 			code = "COMMAND_UNCERTAIN"
 		}
-		p.Reasons = append(p.Reasons, Reason{Code: code, Project: p.ID, Severity: "warning", Short: "! " + r.Title + " · " + Short(r.ID), Message: fmt.Sprintf(i18n.T("%s · %s · %s · %s · %s"), p.Title, r.Title, r.Repo, r.Step, r.Evidence), Action: i18n.T("Inspect command history before resuming"), Facts: map[string]any{"run_id": r.ID, "state": r.State}})
+		revision := r.FailureRevision
+		for _, batch := range p.Batches {
+			for _, event := range batch.Events {
+				if event.Run == r.ID {
+					revision = ""
+				}
+			}
+		}
+		p.Reasons = append(p.Reasons, Reason{Revision: revision, Code: code, Project: p.ID, Severity: "warning", Short: "! " + r.Title + " · " + Short(r.ID), Message: fmt.Sprintf(i18n.T("%s · %s · %s · %s · %s"), p.Title, r.Title, r.Repo, r.Step, r.Evidence), Action: i18n.T("Inspect command history before resuming"), Facts: map[string]any{"run_id": r.ID, "state": r.State}})
 	}
 }

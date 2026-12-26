@@ -243,6 +243,7 @@ details.go:object d e o r
 details.go:repoDetail 2 ctrl+d d d e e l o o
 details.go:taskDetail d h n r
 dialog.go:dialogKey ctrl+s ctrl+s ctrl+v down down end enter enter enter enter enter enter esc f3 home left pgdown pgup right shift+tab shift+tab shift+tab shift+tab shift+tab shift+tab tab tab tab tab tab up up
+dialog.go:warningList delete h r
 discover.go:discoveryChoices ctrl+d ctrl+g
 forms.go:editTask ctrl+d ctrl+g
 forms.go:release ctrl+d ctrl+g ctrl+r

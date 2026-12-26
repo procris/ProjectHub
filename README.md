@@ -138,6 +138,10 @@ See the [command guide](docs/commands.md) for Markdown definitions, per-reposito
 
 Open **! Attention** to see unstaged paths in a local changes warning. Press **Enter** for the full scrollable list in repository details. Keyboard hints use a contrasting color in both color themes; `NO_COLOR` keeps plain text.
 
+In **! Attention**, select a warning and press **Delete**. For a failed or cancelled standalone command, confirm to permanently remove just that run and its journal. Other runs and the command definition remain intact. Warnings backed by ongoing conditions or recovery records (including batches, transfers and release campaigns) are hidden instead. Press **H** to switch between active and hidden warnings, even when the active list is empty. Press **R** in the hidden list to restore a warning.
+
+Hidden warnings are excluded from attention counts, notifications and `check`. Preferences are stored per machine in `warnings/<machine>.md`. The hidden list shows only conditions still present. A changed Git status, such as a different set of uncommitted paths, can trigger a new warning. Hiding a warning leaves the working tree unchanged.
+
 1. Open a project, press 2 and select a repository.
 2. Press R. ProjectHub selects the only available repository and component automatically. Choose a target if there are several. Ctrl+R refreshes the available release streams. The version field suggests the next patch after the last non-voided release for the same repository, component, target and criterion (`0.3.1` → `0.3.2`, `v1.2.9` → `v1.2.10`). For a first release or a different version format, enter the version manually. Check or edit the version, SHA and release time. Ctrl+G inserts the tracked branch tip. The HTTP(S) link is optional for manual releases. Ctrl+S opens review with Back selected. Press Tab, Enter to confirm.
 3. H opens release history. Press V on a mistaken record, enter a reason and confirm. This appends a `release_void` event. For an actual rollback, record a new release with the deployed SHA.

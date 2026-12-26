@@ -50,6 +50,15 @@ func Validate(d Doc, value any) error {
 	}
 	bad := errors.New(i18n.T("Check required fields for ") + d.Kind)
 	switch v := value.(type) {
+	case *WarningPreferences:
+		if d.Kind != "warning_preferences" {
+			return bad
+		}
+		for _, key := range v.Hidden {
+			if len(key) != 64 || !SHA(key) {
+				return bad
+			}
+		}
 	case *Batch:
 		if !v.Valid() {
 			return bad

@@ -90,6 +90,7 @@ func (g client) root() error {
 	return nil
 }
 func status(raw string, s *Scan) {
+	s.WorktreeKey = Seal(raw)
 	// Porcelain v2 has a fixed metadata prefix per record type. The path
 	// itself may contain spaces, including leading spaces.
 	unstaged := func(line string, fields int) {

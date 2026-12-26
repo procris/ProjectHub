@@ -604,7 +604,21 @@ func (m *Model) filterDialog(tasks bool) {
 	}
 }
 func (m *Model) attention() {
+	m.warningList(false)
+}
+
+func (m *Model) warningList(hidden bool) {
 	a := reasons(m.C)
+	title, hint := i18n.T("[!] Attention"), i18n.T("H Hidden")
+	if hidden {
+		title, hint = i18n.T("Hidden warnings"), i18n.T("H Active")
+		a = slices.Clone(m.C.HiddenWorkspaceReasons)
+		for _, p := range m.C.Projects {
+			if p.Stage != "archived" {
+				a = append(a, p.HiddenReasons...)
+			}
+		}
+	}
 	var lines []string
 	for _, r := range a {
 		title := i18n.T("Workspace tasks")
@@ -615,7 +629,30 @@ func (m *Model) attention() {
 		}
 		lines = append(lines, title+" · "+r.Short)
 	}
-	m.menu(i18n.T("[!] Attention"), lines, func(i int) tea.Cmd { m.modal = nil; m.jump(a[i]); return nil })
+	m.menu(title, lines, func(i int) tea.Cmd { m.modal = nil; m.jump(a[i]); return nil })
+	d := m.modal
+	d.hint = hint
+	d.actions = map[string]func() tea.Cmd{"h": func() tea.Cmd { m.warningList(!hidden); return nil }}
+	if len(a) == 0 {
+		return
+	}
+	if hidden {
+		d.hint += " · " + i18n.T("R Restore")
+		d.actions["r"] = func() tea.Cmd { return m.setHidden(a[d.idx], false) }
+	} else {
+		d.hint += " · " + i18n.T("Del Hide / delete failed run")
+		d.actions["delete"] = func() tea.Cmd {
+			r := a[d.idx]
+			id, ok := r.Facts["run_id"].(string)
+			if !ok || r.Revision == "" {
+				return m.setHidden(r, true)
+			}
+			m.confirm(i18n.T("Delete failed run?"), r.Message+"\n"+id+"\n"+i18n.T("This permanently deletes this run and its journal. Resume will be unavailable."), func() tea.Cmd {
+				return m.write(func() error { return m.app.Commands.DeleteFailure(r.Project, id, r.Revision) })
+			})
+			return nil
+		}
+	}
 	m.modal.describe = func(i int) string {
 		r := a[i]
 		if r.Code == "WORKTREE_DIRTY" {
@@ -627,6 +664,17 @@ func (m *Model) attention() {
 		}
 		return f(i18n.T("%s\n%s · Checked %s\n%v"), r.Message, r.Action, m.C.Checked.In(m.now.Location()).Format(time.RFC3339), r.Facts)
 	}
+}
+func (m *Model) setHidden(r Reason, hidden bool) tea.Cmd {
+	w := m.C.Warnings
+	w.Hidden = slices.Clone(w.Hidden)
+	key := r.WarningKey()
+	if hidden {
+		w.Hidden = append(w.Hidden, key)
+	} else {
+		w.Hidden = slices.DeleteFunc(w.Hidden, func(v string) bool { return v == key })
+	}
+	return m.write(func() error { return m.app.Save(&w) })
 }
 func (m *Model) objects(p *Project, b int) {
 	var lines, ids []string

@@ -114,7 +114,8 @@ func (m *Model) checkReminders(now time.Time) tea.Cmd {
 	var messages []string
 	if m.app.Home != "" {
 		keep := slices.DeleteFunc(m.C.WorkspaceReasons, func(r Reason) bool { return r.Task != "" && r.Project == "" })
-		alerts := m.app.WorkspaceAlerts()
+		alerts, hidden := m.C.Warnings.Split(m.app.WorkspaceAlerts())
+		m.C.HiddenWorkspaceReasons = append(slices.DeleteFunc(m.C.HiddenWorkspaceReasons, func(r Reason) bool { return r.Task != "" && r.Project == "" }), hidden...)
 		m.C.WorkspaceReasons = append(keep, alerts...)
 		for _, r := range alerts {
 			key := f("workspace/%s/%v", r.Task, r.Facts)
@@ -125,12 +126,14 @@ func (m *Model) checkReminders(now time.Time) tea.Cmd {
 		}
 	}
 	for _, p := range m.C.Projects {
+		p.Reasons = append(p.Reasons, p.HiddenReasons...)
 		p.Reminders(now)
+		p.Reasons, p.HiddenReasons = m.C.Warnings.Split(p.Reasons)
 		if p.Stage == "archived" {
 			continue
 		}
 		for _, t := range p.Tasks {
-			if t.Status == "done" || t.Status == "archived" {
+			if t.Status == "done" || t.Status == "archived" || slices.ContainsFunc(p.HiddenReasons, func(r Reason) bool { return r.Task == t.ID }) {
 				continue
 			}
 			for _, at := range []time.Time{t.NextReminder(), t.NextDeadline()} {

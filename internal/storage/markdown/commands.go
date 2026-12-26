@@ -30,6 +30,26 @@ func (s Store) DeleteCommandFile(path, before string, journals func(*os.Root) ([
 	return s.changeCommandFile(path, before, nil, journals, "")
 }
 
+func (s Store) DeleteCommandRun(id string, validate func(*os.Root) error) error {
+	return s.locked(func(root *os.Root) error {
+		if !domain.ID(id) || validate == nil {
+			return errors.New(i18n.T("Invalid document"))
+		}
+		if _, err := root.Stat("workspace.md"); err != nil {
+			return err
+		}
+		for _, path := range []string{"runs", "runs/" + id} {
+			if info, err := root.Lstat(path); err != nil || !info.IsDir() {
+				return errors.New(i18n.T("Invalid document"))
+			}
+		}
+		if err := validate(root); err != nil {
+			return err
+		}
+		return removeCommandData(root, []string{"runs/" + id})
+	})
+}
+
 func (s Store) changeCommandFile(path, before string, data *string, journals func(*os.Root) ([]string, error), required string) error {
 	parts := strings.Split(strings.TrimSuffix(path, ".md"), "/")
 	bad := errors.New(i18n.T("Invalid document"))

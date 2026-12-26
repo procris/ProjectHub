@@ -60,6 +60,9 @@ func (r Result) NeedsMessage() bool {
 }
 func (r Result) Summary() CommandSummary {
 	s := CommandSummary{ID: r.ID, Title: r.Plan.Title, Project: r.Project, State: r.State, Code: r.Code, At: r.At}
+	if (r.State == "failed" || r.State == "cancelled") && r.Plan.Request.Release == nil && r.Plan.Copy == nil && r.Plan.Request.Transfer == nil {
+		s.FailureRevision = Seal([]any{r.Plan.Fingerprint, r.Events})
+	}
 	if plan := r.Plan.Copy; plan != nil {
 		s.Transfers = map[string]string{}
 		for _, row := range plan.Inputs {
@@ -199,6 +202,49 @@ func show(root *os.Root, id string) (Result, error) {
 	}
 	return r, nil
 }
+func (s *Service) DeleteFailure(project, id, revision string) error {
+	return s.Store.DeleteCommandRun(id, func(root *os.Root) error {
+		r, err := show(root, id)
+		if err != nil || r.Project != project || revision == "" || r.Summary().FailureRevision != revision {
+			return errors.New(i18n.T("Write conflict: press Esc and reload with R"))
+		}
+		batches, err := s.Store.Batches()
+		if err != nil {
+			return err
+		}
+		for _, batch := range batches {
+			for _, event := range batch.Events {
+				if event.Run == id {
+					return errors.New(i18n.T("Write conflict: press Esc and reload with R"))
+				}
+			}
+		}
+		return validateRemoval(root, r)
+	})
+}
+
+func validateRemoval(root *os.Root, r Result) error {
+	if len(r.Events) == 0 || r.Events[len(r.Events)-1].Step != "finish" {
+		return fmt.Errorf(i18n.T("Command run is unfinished: %s"), r.ID)
+	}
+	// Only remove directories containing exactly the validated journal.
+	base := "runs/" + r.ID
+	files, err := fs.ReadDir(root.FS(), base)
+	if err != nil || len(files) != 2 || files[0].Name() != "events" || !files[0].IsDir() || files[1].Name() != "run.md" || !files[1].Type().IsRegular() {
+		return errors.New("INVALID_JOURNAL")
+	}
+	events, err := fs.ReadDir(root.FS(), base+"/events")
+	if err != nil || len(events) != len(r.Events) {
+		return errors.New("INVALID_JOURNAL")
+	}
+	for _, event := range events {
+		if !event.Type().IsRegular() {
+			return errors.New("INVALID_JOURNAL")
+		}
+	}
+	return nil
+}
+
 func (s *Service) deleteWithHistory(key, path, before string) error {
 	return s.Store.DeleteCommandFile(path, before, func(root *os.Root) ([]string, error) {
 		info, err := root.Lstat("runs")
@@ -229,22 +275,8 @@ func (s *Service) deleteWithHistory(key, path, before string) error {
 			if err != nil || r.Command != key {
 				return nil, errors.New("INVALID_JOURNAL")
 			}
-			if len(r.Events) == 0 || r.Events[len(r.Events)-1].Step != "finish" {
-				return nil, fmt.Errorf(i18n.T("Command run is unfinished: %s"), id)
-			}
-			// Only remove directories containing exactly the validated journal.
-			files, err := fs.ReadDir(root.FS(), base)
-			if err != nil || len(files) != 2 || files[0].Name() != "events" || !files[0].IsDir() || files[1].Name() != "run.md" || !files[1].Type().IsRegular() {
-				return nil, errors.New("INVALID_JOURNAL")
-			}
-			events, err := fs.ReadDir(root.FS(), base+"/events")
-			if err != nil || len(events) != len(r.Events) {
-				return nil, errors.New("INVALID_JOURNAL")
-			}
-			for _, event := range events {
-				if !event.Type().IsRegular() {
-					return nil, errors.New("INVALID_JOURNAL")
-				}
+			if err := validateRemoval(root, r); err != nil {
+				return nil, err
 			}
 			ids = append(ids, id)
 		}

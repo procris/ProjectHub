@@ -399,6 +399,18 @@ func TestDeleteCommandHistory(t *testing.T) {
 	}
 	other := start("p", "project/p/check")
 	finish(other, "failed", "COMMAND_PARTIAL")
+	failed, err := s.Show(other.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	revision := failed.Summary().FailureRevision
+	if revision == "" || s.DeleteFailure("second", other.ID, revision) == nil || s.DeleteFailure("p", first.ID, "") == nil {
+		t.Fatal("expected protection for unrelated or uncertain runs")
+	}
+	finish(failed, "failed", "COMMAND_PARTIAL")
+	if s.DeleteFailure("p", other.ID, revision) == nil {
+		t.Fatal("deleted a run changed since confirmation")
+	}
 	second := start("second", e.Key)
 	if s.Delete(e) == nil || len(s.History("")) != 3 || s.MissingDefinition(e.Key) {
 		t.Fatal("deleted unfinished history")
